@@ -40,6 +40,7 @@ public final class JarvisBridge {
         String bridgeGetApprovals();
         String bridgeGetDesk();
         String bridgeAddDeskTask(String text);
+        void bridgeSetTtsLanguage(String tag);
         void bridgeResetMcu();
         void bridgeSetMcuTheme(String theme);
         void bridgeShowMemory();
@@ -248,6 +249,11 @@ public final class JarvisBridge {
     public String addDeskTask(String text) {
         try { return safeStr(host.bridgeAddDeskTask(safeStr(text, "")), "{}"); }
         catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public void setTtsLanguage(String tag) {
+        try { host.bridgeSetTtsLanguage(safeStr(tag, "en-GB")); } catch (Exception ignored) {}
     }
 
     @JavascriptInterface

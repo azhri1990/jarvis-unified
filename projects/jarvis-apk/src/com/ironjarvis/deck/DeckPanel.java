@@ -37,6 +37,7 @@ public final class DeckPanel {
     public DeckPanel(Context ctx, Callback cb) {
         this.ctx = ctx;
         this.cb = cb;
+        Prefs prefs = new Prefs(ctx);
 
         scroll = new ScrollView(ctx);
         scroll.setBackgroundColor(UiKit.col(ctx, R.color.bg_deep));
@@ -55,7 +56,10 @@ public final class DeckPanel {
         LinearLayout heroCol = UiKit.col(ctx);
         LinearLayout.LayoutParams heroColLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         heroColLp.setMargins(UiKit.dp(ctx, 12), 0, 0, 0);
-        greeting = UiKit.tv(ctx, "Systems online", 19f, UiKit.col(ctx, R.color.cyan_soft));
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        int hour = cal.get(java.util.Calendar.HOUR_OF_DAY);
+        String sal = hour < 12 ? "Good morning" : (hour < 18 ? "Good afternoon" : "Good evening");
+        greeting = UiKit.tv(ctx, sal + ", " + prefs.userName(), 16.5f, UiKit.col(ctx, R.color.text));
         greeting.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         statePill = UiKit.pill(ctx, "IDLE", UiKit.col(ctx, R.color.panel_alt), UiKit.col(ctx, R.color.cyan));
         detailText = UiKit.tv(ctx, "Connecting to local stack…", 12.5f, UiKit.col(ctx, R.color.muted));
@@ -86,7 +90,7 @@ public final class DeckPanel {
 
         root.addView(sectionLabel("Quick actions"), bottomMargin(4));
         addActionRow(root, new String[][]{
-            {"Speak", "speak"}, {"Chat", "chat"}, {"HUD Orbs", "hud"}
+            {"Screen Sharing", "focus"}, {"Memories", "memories"}, {"Language", "language"}
         });
         addActionRow(root, new String[][]{
             {"Self-heal", "selfheal"}, {"Briefing", "briefing"}, {"System", "system"}
@@ -146,10 +150,13 @@ public final class DeckPanel {
         }
         orb.setState(orbState);
         orb.setPower(powerPct);
-        statePill.setText(orbState.toUpperCase());
+        boolean busy = "working".equals(orbState) || "thinking".equals(orbState)
+            || "transcribing".equals(orbState) || "listening".equals(orbState);
+        statePill.setText(busy ? "● THINKING…" : "● " + orbState.toUpperCase());
         int accent = stateColor(orbState);
         statePill.setTextColor(accent);
-        detailText.setText(orbDetail.length() > 0 ? orbDetail
+        detailText.setText(busy ? "Processing request…"
+            : orbDetail.length() > 0 ? orbDetail
             : online ? "Systems nominal, sir · local HUD on loopback."
                      : "HUD server unreachable — open Fix conn.");
 

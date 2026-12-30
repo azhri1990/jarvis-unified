@@ -137,14 +137,24 @@ function mountThinkingOrb(orbState, variant, detail) {
     console.warn("orb mount failed", err);
   }
   const label = $("#orb-state");
-  if (label) label.textContent = state.toUpperCase();
+  const sub = $("#orb-detail");
+  if (label) {
+    label.textContent = ["working", "thinking", "transcribing"].includes(state)
+      ? "THINKING…" : state === "speaking" ? "SPEAKING"
+      : state === "listening" ? "LISTENING" : state.toUpperCase();
+  }
+  if (sub && ["working", "thinking", "transcribing"].includes(state)) {
+    sub.textContent = "Processing request…";
+  }
 }
 
 function renderOrb(orb) {
   if (!orb) return;
   mountThinkingOrb(orb.orb_state, orb.variant, orb.detail);
   const detail = $("#orb-detail");
-  if (detail) detail.textContent = orb.detail || "—";
+  if (detail && !["working", "thinking", "transcribing"].includes(String(orb.orb_state))) {
+    detail.textContent = orb.detail || "—";
+  }
   const meta = $("#orb-meta");
   if (meta) meta.textContent = `STATE ${String(orb.state).toUpperCase()} · UPDATED ${fmtTime(orb.updated)} · THINKING ORBS`;
 }
@@ -657,6 +667,10 @@ async function mcuAction(action) {
   if (pill) pill.textContent = action.toUpperCase();
   try {
     if (action === "theme") { applyMcuTheme(MCU_THEMES[(MCU_THEMES.indexOf(mcuTheme) + 1) % MCU_THEMES.length]); return mcuDrawer("HUD THEME", "Palette: " + THEME_LABELS[mcuTheme]); }
+    if (action === "language") {
+      applyHudLang(hudLang === "en-GB" ? "bn-IN" : "en-GB");
+      return mcuDrawer(" LANGUAGE / VOICE", `TTS language: ${LANG_LABELS[hudLang]} (${hudLang})`);
+    }
     if (action === "powersave") { applyPowersave(!powersave); return mcuDrawer("POWER SAVE", powersave ? "ON · canvas throttled ~11 fps, scanlines off" : "OFF · full particle animation"); }
     if (action === "boot") { mcuBoot(); return mcuDrawer("CINEMATIC BOOT", "Systems online, sir. Press B to replay."); }
     if (action === "focus") {
@@ -851,7 +865,14 @@ async function refreshDeskTasks() {
   try {
     const d = await fetch("/api/desk", { cache: "no-store" }).then(r => r.json());
     const tasks = (d.tasks || []).slice(-8);
-    const lines = tasks.map(t => `<div class="task ${t.done ? "done" : ""}"><a data-task="${esc(t.id)}">${t.done ? "[x]" : "[ ]"}</a> <span>${esc(t.text)}</span></div>`);
+    const lines = tasks.map(t => {
+      const txt = String(t.text || "");
+      const badge = t.done ? '<span class="mcu-badge completed">completed</span>'
+        : /#high/i.test(txt) ? '<span class="mcu-badge high">high</span>'
+        : /#medium/i.test(txt) ? '<span class="mcu-badge medium">medium</span>'
+        : /#low/i.test(txt) ? '<span class="mcu-badge low">low</span>' : "";
+      return `<div class="task ${t.done ? "done" : ""}"><a data-task="${esc(t.id)}">${t.done ? "[x]" : "[ ]"}</a> <span>${esc(t.text)}</span>${badge}</div>`;
+    });
     const el = $("#mcu-timeline");
     if (el && tasks.length) {
       el.innerHTML = lines.join("") + `<div style="margin-top:6px"><input id="desk-task-input" type="text" placeholder="+ Add task…" style="width:100%;font:inherit;background:rgba(6,18,32,.9);border:1px solid var(--line);color:var(--text);padding:4px 6px"></div>`;
@@ -871,6 +892,71 @@ async function refreshDeskTasks() {
   } catch (_) {}
 }
 refreshDeskTasks();
+
+// ── Reference greeting, language tile & animated telemetry bars ─────────
+let hudUserName = "Sajat Hossain";
+let hudLang = localStorage.getItem("jarvis_hud_lang") === "bn-IN" ? "bn-IN" : "en-GB";
+const LANG_LABELS = { "en-GB": "English (UK)", "bn-IN": "Bengali" };
+
+function applyHudLang(lang) {
+  hudLang = LANG_LABELS[lang] ? lang : "en-GB";
+  localStorage.setItem("jarvis_hud_lang", hudLang);
+  const el = $("#mcu-lang-label");
+  if (el) el.textContent = LANG_LABELS[hudLang];
+  try { window.JarvisNative?.setTtsLanguage?.(hudLang); } catch (_) {}
+}
+applyHudLang(hudLang);
+
+function updateGreeting() {
+  const h = new Date().getHours();
+  const sal = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const el = $("#mcu-greeting");
+  if (el) el.textContent = `${sal}, ${hudUserName}`;
+}
+updateGreeting();
+setInterval(updateGreeting, 60000);
+
+fetch("/api/policy", { cache: "no-store" }).then(r => r.json()).then(d => {
+  if (d.user_name) { hudUserName = d.user_name; updateGreeting(); }
+  if (Array.isArray(d.languages) && d.languages.includes(hudLang)) applyHudLang(hudLang);
+}).catch(() => {});
+
+function renderMetricBars(health) {
+  const el = $("#mcu-bars");
+  if (!el) return;
+  const services = health.services || {};
+  const okCount = Object.values(services).filter(s => "ok" === s.state || "auth-required" === s.state).length;
+  const total = Math.max(1, Object.keys(services).length);
+  const bars = [
+    ["SERVICES READY", Math.round(okCount / total * 100), `${okCount}/${total}`],
+    ["UPTIME", Math.min(100, Math.round((health.uptime_s || 0) / 3600 * 100)), `${Math.round((health.uptime_s || 0) / 60)}m`],
+    ["HEX STT", (health.voice || {}).stt?.state === "ok" ? 100 : 15, String((health.voice || {}).stt?.state || "?")],
+  ];
+  if (navigator.getBattery) {
+    navigator.getBattery().then(b => {
+      bars.push(["BATTERY", Math.round(b.level * 100), Math.round(b.level * 100) + "%"]);
+      drawBars(bars);
+    }).catch(() => drawBars(bars));
+  } else drawBars(bars);
+  function drawBars(list) {
+    el.innerHTML = list.map(([label, pct, val]) =>
+      `<div class="mcu-bar"><div class="mcu-bar-head"><span>${plain(label)}</span><b>${plain(val)}</b></div>` +
+      `<div class="mcu-bar-track"><div class="mcu-bar-fill" style="width:${Math.max(2, Math.min(100, pct))}%"></div></div></div>`
+    ).join("");
+  }
+}
+const origRefreshHealth = refreshHealth;
+refreshHealth = async function () {
+  await origRefreshHealth();
+  try {
+    const h = await fetch("/api/health", { cache: "no-store" }).then(r => r.json());
+    renderMetricBars(h);
+    const hero = $("#mcu-hero-metric"), sub = $("#mcu-hero-sub");
+    const ok = Object.values(h.services || {}).filter(s => s.state === "ok" || s.state === "auth-required").length;
+    if (hero) hero.textContent = h.degraded ? `${ok}/${Object.keys(h.services || {}).length} NOMINAL` : "ALL SYSTEMS NOMINAL";
+    if (sub) sub.textContent = `${String(h.version || "1.0.0").toUpperCase()} · UPTIME ${Math.round((h.uptime_s || 0) / 60)} MIN · J.A.R.V.I.S. // ULTRON`;
+  } catch (_) {}
+};
 
 if ("EventSource" in window) {
   const es = new EventSource("/api/events");

@@ -11,17 +11,15 @@
 <div class="grid-bg" aria-hidden="true"></div>
 <div class="scanline" aria-hidden="true"></div>
 
-<header class="topbar">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <div>
-      <div class="brand-title">IRON JARVIS // ULTRON</div>
-      <div class="brand-sub" id="brand-sub">UNIFIED STACK · 127.0.0.1:8099</div>
-    </div>
+<header class="topbar mcu-greeting-bar">
+  <a href="/chat.html" data-view="chat" class="mcu-icon-btn" aria-label="Chat">▤</a>
+  <div class="mcu-greeting">
+    <div class="mcu-greeting-title" id="mcu-greeting">Good afternoon, Sajat Hossain</div>
+    <div class="brand-sub" id="brand-sub">J.A.R.V.I.S. // ULTRON · UNIFIED STACK</div>
   </div>
   <div class="topbar-right">
-    <button class="mcu-theme-btn" id="mcu-theme" type="button" title="Switch Mark VII / Mark LV HUD theme">MK VII</button>
-    <div class="clock" id="clock">--:--:--</div>
+    <button class="mcu-theme-btn" id="mcu-theme" type="button" title="Cycle 6 HUD themes">MK VII</button>
+    <a href="/settings.html" data-view="settings" class="mcu-icon-btn" aria-label="Settings">⚙</a>
   </div>
 </header>
 
@@ -81,15 +79,20 @@
         <div class="reticle" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
         <canvas id="mcu-particles" class="mcu-particles" aria-label="Particle constellation orb"></canvas>
         <svg id="main-orb" class="main-orb mcu-core-orb" width="150" height="150" aria-label="Agent status orb"></svg>
-        <div class="orb-state" id="orb-state">IDLE</div>
-        <div class="orb-detail" id="orb-detail">Connecting to unified stack…</div>
+        <div class="orb-state-wrap">
+          <div class="orb-state" id="orb-state">THINKING…</div>
+          <div class="orb-detail" id="orb-detail">Processing request…</div>
+        </div>
         <div class="orb-meta" id="orb-meta">—</div>
         <div class="mcu-telemetry">
           <span id="mcu-pwr">PWR —</span><span id="mcu-stt">STT —</span>
           <span id="mcu-gw">GW —</span><span id="mcu-up">UP —</span>
         </div>
       </div>
-      <div class="mcu-hero-metric" id="mcu-hero-metric">SYSTEMS NOMINAL</div>
+      <div class="mcu-hero-metric">
+        <div id="mcu-hero-metric">SYSTEMS NOMINAL</div>
+        <small id="mcu-hero-sub">J.A.R.V.I.S. // ULTRON · TARGET 100% RELIABILITY</small>
+      </div>
       <div class="panel mcu-weather" id="mcu-weather">
         <div class="mcu-weather-main">
           <b id="wx-temp">—°C</b>
@@ -98,9 +101,9 @@
         <span class="mcu-weather-icon" id="wx-icon" aria-hidden="true">◉</span>
       </div>
       <div class="mcu-shortcuts">
-        <button class="mcu-btn" data-mcu="focus" type="button">Focus<small>Quiet mode</small></button>
+        <button class="mcu-btn" data-mcu="focus" type="button">Screen Sharing<small>Focus mode</small></button>
         <button class="mcu-btn" data-mcu="memories" type="button">Memories<small>Recall core</small></button>
-        <button class="mcu-btn" data-mcu="theme" type="button">Theme<small>MK VII / LV</small></button>
+        <button class="mcu-btn" data-mcu="language" type="button">Language<small id="mcu-lang-label">English (UK)</small></button>
       </div>
       <div class="mcu-mode-chips" id="mcu-mode-chips">
         <button class="mcu-btn active" data-mode="chat" type="button">CHAT</button>
@@ -120,6 +123,7 @@
       <div class="mcu-block">
         <div class="mcu-block-title">● TELEMETRY / STACK</div>
         <div class="mcu-block-body" id="mcu-telemetry">Sampling…</div>
+        <div class="mcu-bars" id="mcu-bars"></div>
       </div>
       <div class="mcu-block">
         <div class="mcu-block-title">● GOALS / PRIORITIES</div>

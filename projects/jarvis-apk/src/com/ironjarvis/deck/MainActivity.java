@@ -132,6 +132,7 @@ public class MainActivity extends Activity implements
         deviceReport = new DeviceReport(this);
         recorder = new VoiceRecorder();
         tts = new TtsEngine(this, this);
+        tts.setLanguage(prefs.ttsLanguage());
 
         LinearLayout root = UiKit.col(this);
         root.setBackgroundColor(UiKit.col(this, R.color.bg_deep));
@@ -189,7 +190,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. // ULTRON Unified Core v3.2.0 · 6 themes");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. // ULTRON Unified Core v3.3.0 · MCU animations");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();
@@ -642,6 +643,8 @@ public class MainActivity extends Activity implements
             case "audit": fetchTextDialog("Action audit trail", "api/audit?limit=50", 6000); break;
             case "approvals": showApprovalsDialog(); break;
             case "tasks": showTasksDialog(); break;
+            case "memories": fetchTextDialog("Memory core", "api/memory", 6000); break;
+            case "language": cycleLanguage(); break;
             case "system": selectTab(TAB_SYSTEM); break;
             case "fix": fixConnection(); break;
             case "settings": showServerDialog(); break;
@@ -1131,6 +1134,8 @@ public class MainActivity extends Activity implements
                 case "audit": fetchTextDialog("Action audit trail", "api/audit?limit=50", 6000); break;
                 case "approvals": showApprovalsDialog(); break;
                 case "tasks": showTasksDialog(); break;
+                case "language": cycleLanguage(); break;
+                case "memories": fetchTextDialog("Memory core", "api/memory", 6000); break;
                 case "speak":
                     tts.speak(uri.getQueryParameter("text"), 1.0f);
                     break;
@@ -1646,6 +1651,13 @@ public class MainActivity extends Activity implements
         } catch (Exception e) { return body; }
     }
 
+    private void cycleLanguage() {
+        String lang = prefs.nextTtsLanguage();
+        prefs.setTtsLanguage(lang);
+        tts.setLanguage(lang);
+        UiKit.toast(this, "Language: " + ("bn-IN".equals(lang) ? "Bengali (bn-IN)" : "English (UK)"));
+    }
+
     private void showQuickActions() {
         String[] items = {
             "Open HUD", "Speak (Voice)", "Chat input", "Run self-heal", "Recheck health",
@@ -1888,6 +1900,9 @@ public class MainActivity extends Activity implements
     @Override public String bridgeGetAudit() { return blockingApi("GET", "api/audit?limit=50", null).body; }
     @Override public String bridgeGetApprovals() { return blockingApi("GET", "api/approvals", null).body; }
     @Override public String bridgeGetDesk() { return blockingApi("GET", "api/desk", null).body; }
+    @Override public void bridgeSetTtsLanguage(String tag) {
+        ui.post(() -> { prefs.setTtsLanguage(tag); tts.setLanguage(tag); });
+    }
     @Override public String bridgeAddDeskTask(String text) {
         try { JSONObject o = new JSONObject(); o.put("text", text);
             return blockingApi("POST", "api/desk/tasks", o.toString()).body; }

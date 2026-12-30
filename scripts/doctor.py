@@ -95,10 +95,17 @@ def main() -> int:
         ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
     except Exception as e:
         ok &= check(False, "Thinking Orbs bundle served", str(e))
-    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.2.0.apk"
+    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.3.0.apk"
     if apk.is_file():
         sz = apk.stat().st_size
         ok &= check(sz == 111308, "APK exact size", f"{sz:,} bytes ({sz / 1024:.1f} KiB)")
+    ref_html = urllib.request.urlopen(base + "/", timeout=3).read().decode("utf-8", "replace")
+    hud_js = urllib.request.urlopen(base + "/ui/hud.js?v=2.0.0", timeout=3).read().decode("utf-8", "replace")
+    particles_js = urllib.request.urlopen(base + "/ui/hud-particles.js", timeout=3).read().decode("utf-8", "replace")
+    anim_css = urllib.request.urlopen(base + "/ui/hud.css?v=2.0.0", timeout=3).read().decode("utf-8", "replace")
+    ok &= check("mcu-greeting" in ref_html and "mcu-bars" in ref_html and "N = 900" in particles_js
+                and "mcu-pill-pulse" in anim_css,
+                "MCU reference HUD + plasma animations", "greeting, metric bars, 900-particle filaments, pulse")
     try:
         mem = json.loads(urllib.request.urlopen(base + "/api/memory", timeout=3).read())
         skl = json.loads(urllib.request.urlopen(base + "/api/skills", timeout=3).read())

@@ -736,6 +736,64 @@ footer.footer { bottom: 62px; }
 }
 .mcu-shortcuts .mcu-btn small { font-family: var(--sans); font-size: 9px; letter-spacing: 0; color: var(--muted); }
 
+/* ── MCU reference parity: greeting bar, animated state pill, telemetry bars ── */
+.mcu-greeting-bar { justify-content: flex-start; gap: 12px; }
+.mcu-icon-btn {
+  width: 34px; height: 34px; flex: 0 0 34px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 8px; border: 1px solid var(--line);
+  background: rgba(8, 22, 38, 0.9); color: var(--cyan);
+  font-size: 15px; text-decoration: none;
+}
+.mcu-icon-btn:hover { border-color: var(--cyan); box-shadow: 0 0 12px rgba(63,216,255,.25); }
+.mcu-greeting { flex: 1; min-width: 0; }
+.mcu-greeting-title { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcu-greeting-bar .topbar-right { gap: 8px; }
+
+.orb-state-wrap { display: flex; flex-direction: column; align-items: center; margin-top: -4px; }
+.orb-state {
+  animation: mcu-pill-pulse 2.2s ease-in-out infinite;
+  border-radius: 999px;
+}
+@keyframes mcu-pill-pulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(245,185,66,.18); }
+  50% { box-shadow: 0 0 18px rgba(245,185,66,.48); }
+}
+.orb-detail { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; }
+
+.mcu-hero-metric { text-align: center; }
+.mcu-hero-metric > div {
+  font-family: var(--mono); font-size: clamp(20px, 3.4vw, 34px);
+  letter-spacing: .12em; color: var(--text);
+  text-shadow: 0 0 16px rgba(63,216,255,.25);
+}
+.mcu-hero-metric small { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: .14em; color: var(--muted); margin-top: 2px; }
+
+.mcu-bars { margin-top: 9px; display: flex; flex-direction: column; gap: 6px; }
+.mcu-bar { font-family: var(--mono); font-size: 9px; letter-spacing: .08em; color: var(--muted); }
+.mcu-bar-head { display: flex; justify-content: space-between; margin-bottom: 2px; }
+.mcu-bar-head b { color: var(--cyan-soft); font-weight: 400; }
+.mcu-bar-track { height: 5px; background: rgba(63,216,255,.10); border-radius: 3px; overflow: hidden; }
+.mcu-bar-fill {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--cyan), var(--gold));
+  background-size: 200% 100%;
+  animation: mcu-bar-shimmer 3.5s linear infinite;
+  transition: width .45s ease;
+}
+@keyframes mcu-bar-shimmer { to { background-position: 200% 0; } }
+.mcu-badge {
+  display: inline-block; font-family: var(--mono); font-size: 8px;
+  padding: 1px 5px; border: 1px solid currentColor; border-radius: 2px;
+  margin-left: 6px; letter-spacing: .06em;
+}
+.mcu-badge.completed { color: var(--green); }
+.mcu-badge.high { color: var(--red); animation: mcu-badge-glow 1.8s ease-in-out infinite; }
+.mcu-badge.medium { color: var(--gold); }
+.mcu-badge.low { color: var(--cyan); }
+@keyframes mcu-badge-glow { 0%,100% { opacity: .75; } 50% { opacity: 1; text-shadow: 0 0 8px currentColor; } }
+body.mcu-powersave .orb-state, body.mcu-powersave .mcu-bar-fill, body.mcu-powersave .mcu-badge { animation: none !important; }
+
 #chat-stop.mcu-btn { border-color: var(--red); color: var(--red); }
 #chat-stop.mcu-btn:hover { background: rgba(255,77,109,.14); box-shadow: 0 0 12px rgba(255,77,109,.3); }
 .chat-form { display: flex; gap: 6px; }

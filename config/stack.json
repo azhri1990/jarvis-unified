@@ -58,7 +58,12 @@
     "style": "calm, precise, composed British male cadence",
     "provider": "android",
     "spoken_replies": "InBubble",
-    "android_voice_selection": "user-only in Settings > Accessibility > Text-to-Speech"
+    "android_voice_selection": "user-only in Settings > Accessibility > Text-to-Speech",
+    "user_name": "Sajat Hossain",
+    "languages": [
+      "en-GB",
+      "bn-IN"
+    ]
   },
   "gateway": {
     "base_url": "http://127.0.0.1:20128/v1",

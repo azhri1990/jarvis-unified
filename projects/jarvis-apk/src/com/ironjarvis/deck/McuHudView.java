@@ -18,7 +18,7 @@ import java.util.Locale;
  * Adaptive frame rate (30 fps idle, 45 fps active), hardware layer, zero assets.
  */
 public class McuHudView extends View {
-    private static final int POINT_COUNT = 280;
+    private static final int POINT_COUNT = 560;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -26,8 +26,9 @@ public class McuHudView extends View {
     private final Paint arc = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float[][] pts = new float[POINT_COUNT][4]; // x,y,z,phase
-    private final int[][] links = new int[48][2];
+    private final int[][] links = new int[64][2];
     private int linkCount = 0;
+    private float rippleT = -10f;
 
     private String theme = "mk7";
     private String mode = "idle";
@@ -127,6 +128,7 @@ public class McuHudView extends View {
         String m = next == null ? "idle" : next.toLowerCase(Locale.US);
         if (m.equals(mode)) return;
         mode = m;
+        rippleT = (System.currentTimeMillis() - bootMs) / 1000f;
         resolvePalette();
         invalidate();
     }
@@ -221,6 +223,14 @@ public class McuHudView extends View {
         c.drawCircle(cx, cy, R * 2.2f, fill);
         fill.setShader(null);
 
+        // Expanding ripple on state change
+        float rip = t - rippleT;
+        if (rip >= 0f && rip < 1.4f) {
+            stroke.setStrokeWidth(dp(1.5f));
+            stroke.setColor(argb(accent, (int) ((1f - rip / 1.4f) * 150)));
+            c.drawCircle(cx, cy, R * (1.05f + rip / 1.4f * 1.15f), stroke);
+        }
+
         // Corner brackets + top/bottom telemetry
         float pad = Math.min(w, h) * 0.04f;
         float br = Math.min(w, h) * 0.075f;
@@ -275,9 +285,28 @@ public class McuHudView extends View {
             c.rotate((float) (18 + k * 40 + Math.sin(t * 0.4 + k) * 4));
             stroke.setStrokeWidth(dp(1.2f));
             stroke.setColor(argb(k == 0 ? accent : rim, 65));
-            c.drawOval(-R * (1.42f + k * 0.10f), -R * (0.34f + k * 0.10f),
-                R * 2f * (1.42f + k * 0.10f), R * 2f * (0.34f + k * 0.10f), stroke);
+            float rx = R * (1.42f + k * 0.10f), ry = R * (0.34f + k * 0.10f);
+            c.drawOval(-rx, -ry, rx * 2f, ry * 2f, stroke);
+            double ba = t * (0.9 + k * 0.45) + k * 2;
+            float bx = (float) Math.cos(ba) * rx, by = (float) Math.sin(ba) * ry;
+            dot.setColor(argb(coreCol, 220));
+            c.drawCircle(bx, by, dp(2.6f), dot);
+            dot.setColor(argb(accent, 50));
+            c.drawCircle(bx, by, dp(8f), dot);
             c.restore();
+        }
+
+        // Floating polygon shards orbiting the sphere
+        for (int i = 0; i < 10; i++) {
+            double a = i / 10.0 * Math.PI * 2 + t * 0.16;
+            float sx = cx + (float) Math.cos(a) * R * (1.35f + (i % 3) * 0.12f);
+            float sy = cy + (float) Math.sin(a) * R * 1.0f;
+            float sz = dp(3 + i % 3);
+            stroke.setStrokeWidth(dp(0.9f));
+            stroke.setColor(argb(rim, 130));
+            c.drawLine(sx - sz, sy, sx, sy - sz, stroke);
+            c.drawLine(sx, sy - sz, sx + sz, sy, stroke);
+            c.drawLine(sx + sz, sy, sx - sz, sy, stroke);
         }
 
         // 3D rotation + perspective projection
@@ -296,13 +325,20 @@ public class McuHudView extends View {
             proj[i][2] = z2;
         }
 
-        // Constellation links
-        stroke.setStrokeWidth(dp(0.8f));
+        // Animated energy filaments (jittered plasma arcs)
+        stroke.setStrokeWidth(dp(active() ? 1.1f : 0.8f));
         for (int i = 0; i < linkCount; i++) {
             int a = links[i][0], b = links[i][1];
             float depth = (proj[a][2] + proj[b][2] + 2f) / 4f;
-            stroke.setColor(argb(accent, (int) (15 + Math.max(0f, depth) * 45)));
-            c.drawLine(proj[a][0], proj[a][1], proj[b][0], proj[b][1], stroke);
+            stroke.setColor(argb(active() ? coreCol : accent,
+                (int) (18 + Math.max(0f, depth) * (active() ? 95 : 50))));
+            float jitter = (float) Math.sin(t * 6 + i * 1.7) * dp(active() ? 4 : 1.8f);
+            float mx = (proj[a][0] + proj[b][0]) / 2f + jitter;
+            float my = (proj[a][1] + proj[b][1]) / 2f - jitter;
+            stroke.setStrokeWidth(dp(active() ? 1.1f : 0.8f));
+            // Quadratic curve approximation via two segments
+            c.drawLine(proj[a][0], proj[a][1], mx, my, stroke);
+            c.drawLine(mx, my, proj[b][0], proj[b][1], stroke);
         }
 
         // Particle field (depth-shaded, violet back rim, bright core front)
@@ -328,6 +364,12 @@ public class McuHudView extends View {
             new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, cr * 2.4f, fill);
         fill.setShader(null);
+        for (int k = 0; k < 2; k++) {
+            float phase = (t * 0.5f + k * 0.5f) % 1f;
+            stroke.setStrokeWidth(dp(1f));
+            stroke.setColor(argb(accent, (int) ((1f - phase) * 85)));
+            c.drawCircle(cx, cy, R * (0.28f + phase * 0.95f), stroke);
+        }
 
         // Audio-reactive waveform strip
         int n = 36;

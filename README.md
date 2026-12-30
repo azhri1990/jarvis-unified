@@ -32,7 +32,7 @@ iron-jarvis stop
 
 ### Android APK — JARVIS Deck
 
-`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.2.0, 111,308 bytes / 108.7 KiB, pure
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.3.0, 111,308 bytes / 108.7 KiB, pure
 framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
 provides an MCU-style deterministic FSM core (`JarvisFsm`) with watchdog + telemetry, a
 cinematic Mark VII / Mark LV arc-reactor HUD (`McuHudView`) with audio-reactive spectrum
@@ -46,7 +46,7 @@ and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-3.2.0.apk
+# signed APK: dist/JarvisDeck-3.3.0.apk
 ```
 
 Streaming SSE chat + STOP/barge-in (`/api/chat/stream`, `/api/stop`), interactive T2/T3

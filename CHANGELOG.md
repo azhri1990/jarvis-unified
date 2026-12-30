@@ -427,4 +427,22 @@
 - Termux: added `jarvis-boot` in `runtime/termux/env.sh` (HUD/OmniRoute/bridge check, no secrets).
 - APK v3.2.0 (versionCode 10, 111,308 bytes / 108.7 KiB): 6 palette parity with HUD, installed & launched;
   verified single weather poll cadence and live `/api/health`, `/api/weather` requests.
+
+### MCU animation & reference-parity pass (v3.3.0, 2026-12-30)
+
+- Rebuilt particle orb (`ui/hud-particles.js`): **900-point** dense plasma sphere,
+  animated jittered energy filaments, 2 glowing orbital rings with orbiting light beads,
+  12 floating polygon shards, expanding state-change ripples, rotating degree dial,
+  pulsing core flare + concentric rings. Power-save throttles ~11 fps and strips filaments.
+- HUD CSS/JS animations: pulsing `● THINKING…` state pill (`Processing request…`),
+  shimmering colored metric bars (services/uptime/STT/battery), glowing priority badges
+  (`completed`/`high`/`medium`/`low`), cinematic boot flicker, greeting by user name
+  (`Sajat Hossain`), language tile (English UK ↔ Bengali), big numeric hero metric.
+- Native `McuHudView`: 560 dense particles, plasma filaments, orbital beads, floating
+  shards, state ripples, core pulse rings, faster active spin; APK Deck greeting by name,
+  two-line state pill, Screen Sharing / Memories / Language tiles, `en-GB` ↔ `bn-IN`
+  TTS language via `Prefs` / `TtsEngine` / `JarvisNative.setTtsLanguage` / `mcu://language`.
+- `config/stack.json` voice adds `user_name` + `languages`; `/api/policy` exposes both.
+- APK v3.3.0 (versionCode 11, 111,308 bytes / 108.7 KiB) built & `apksigner verify` clean
+  (install pending user approval); doctor adds reference HUD + plasma animation check.
 - `doctor.py` adds RRF-5, unified core, Context Bridge, and 6-theme checks: `OK (1 warning)`.

@@ -25,6 +25,7 @@ public final class TtsEngine {
     private TextToSpeech tts;
     private boolean ready = false;
     private volatile String voiceSummary = "initializing";
+    private String langTag = "en-GB";
     private volatile String lastUtterance = "";
     private float rate = 1.0f;
     private Listener listener;
@@ -43,7 +44,7 @@ public final class TtsEngine {
                     ready = false;
                     return;
                 }
-                int lr = tts.setLanguage(Locale.UK);
+                int lr = tts.setLanguage("bn-IN".equals(langTag) ? new Locale("bn", "IN") : Locale.UK);
                 if (lr == TextToSpeech.LANG_MISSING_DATA || lr == TextToSpeech.LANG_NOT_SUPPORTED) {
                     tts.setLanguage(Locale.ENGLISH);
                 }
@@ -87,7 +88,9 @@ public final class TtsEngine {
             for (Voice v : tts.getVoices()) {
                 if (v == null || v.getLocale() == null) continue;
                 Locale loc = v.getLocale();
-                boolean gb = "en".equals(loc.getLanguage()) && "GB".equalsIgnoreCase(loc.getCountry());
+                boolean gb = "bn-IN".equals(langTag)
+                    ? "bn".equals(loc.getLanguage())
+                    : ("en".equals(loc.getLanguage()) && "GB".equalsIgnoreCase(loc.getCountry()));
                 if (!gb) continue;
                 if (bestAnyGb == null || v.getQuality() > bestAnyGb.getQuality()) bestAnyGb = v;
                 if (!v.isNetworkConnectionRequired()) {
@@ -113,6 +116,18 @@ public final class TtsEngine {
 
     public String getVoiceSummary() {
         return voiceSummary;
+    }
+
+    public void setLanguage(String tag) {
+        if (tag == null) return;
+        langTag = "bn-IN".equals(tag) ? "bn-IN" : "en-GB";
+        if (tts == null || !ready) return;
+        Locale loc = "bn-IN".equals(langTag) ? new Locale("bn", "IN") : Locale.UK;
+        int res = tts.setLanguage(loc);
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tts.setLanguage(Locale.ENGLISH);
+        }
+        pickVoice();
     }
 
     public void setRate(float r) {

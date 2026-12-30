@@ -25,6 +25,8 @@ public final class Prefs {
     private static final String KEY_KEEP_AWAKE = "keep_awake";
     private static final String KEY_THEME = "mcu_theme";
     private static final String KEY_FOCUS = "focus_mode";
+    private static final String KEY_USER = "user_name";
+    private static final String KEY_LANG = "tts_language";
 
     public static final String DEFAULT_URL = "http://127.0.0.1:8099/";
     public static final String[] PRESET_URLS = {
@@ -126,6 +128,27 @@ public final class Prefs {
 
     public void setFocusMode(boolean v) {
         sp.edit().putBoolean(KEY_FOCUS, v).apply();
+    }
+
+    public String userName() {
+        String n = sp.getString(KEY_USER, "Sajat Hossain");
+        return n == null || n.trim().length() == 0 ? "Sajat Hossain" : n.trim();
+    }
+
+    public void setUserName(String name) {
+        sp.edit().putString(KEY_USER, name == null ? "Sajat Hossain" : name.trim()).apply();
+    }
+
+    public String ttsLanguage() {
+        return "bn-IN".equals(sp.getString(KEY_LANG, "en-GB")) ? "bn-IN" : "en-GB";
+    }
+
+    public String nextTtsLanguage() {
+        return "en-GB".equals(ttsLanguage()) ? "bn-IN" : "en-GB";
+    }
+
+    public void setTtsLanguage(String tag) {
+        sp.edit().putString(KEY_LANG, "bn-IN".equals(tag) ? "bn-IN" : "en-GB").apply();
     }
 
     public String lastHealthJson() {

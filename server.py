@@ -981,6 +981,8 @@ SAFETY_POLICY = {
     "ultron_role": "defensive security, red-team, monitoring and authorized repair (docs/ULTRON-RESEARCH.md)",
     "unified_core": True,
     "identity": "J.A.R.V.I.S. // ULTRON Unified Core (agents/jarvis.md; ultron.md is a symlink)",
+    "user_name": "Sajat Hossain",
+    "languages": ["en-GB", "bn-IN"],
     "registers": {
         "jarvis": "calm, precise, composed British register with dry wit",
         "ultron": "cold, terse, evidence-first tactical register; no banter",
