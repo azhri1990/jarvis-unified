@@ -515,3 +515,18 @@
   verified through `/v1/chat/completions`. Extracted `fast_path_reply()` + `MODE_HINTS` as
   single owners shared by `/api/chat` and `/api/chat/stream`, so local intents are instant
   on both endpoints. `doctor.py`: `Result: OK` (zero warnings).
+
+### Guarded Harness² Propose–Probe–Compose skill evolution (v3.8.7, 2026-12-30)
+
+- Wired `google-research/harness2`'s Propose–Probe–Compose recursion into
+  `/api/skills/evolve` (`skills_evolve`, `_ppc_probe`) as a clean-room, stdlib-only engine:
+  `k` general + `k` domain-specific prompt-template candidates, deterministic guardrail /
+  retention / relevance / conciseness / dedup probes, and one composed revision from the
+  strongest surviving candidates. T2 `confirm=true` required before any write; full
+  before/after rollback, adopted IDs and scores stored in `skills.json` `revisions` and
+  `/api/audit`. `PPC_UNSAFE_RE` refuses code/shell instructions and any attempt to weaken
+  approvals, consent, privacy, secrets, or guardrails. No second agent runtime, no code
+  generation or execution.
+- Added `docs/HARNESS2-INTEGRATION.md` (served at `/api/docs?name=harness2`, HUD + APK
+  docs viewers), `scripts/test_skills_ppc.py` (offline unit checks), and a doctor check.
+- APK v3.8.7 (versionCode 23, 111,308 bytes / 108.7 KiB) exposes the new doc in its viewer.

@@ -816,7 +816,7 @@ def fs_list(rel_or_abs: str):
 
 def doc_lookup(name: str):
     allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture",
-               "gap-analysis", "tactical-research"}
+               "gap-analysis", "tactical-research", "harness2"}
     n = (name or "README").strip()
     if n.endswith(".md"):
         n = n[:-3]
@@ -830,6 +830,7 @@ def doc_lookup(name: str):
         "architecture": [ROOT / "docs" / "ARCHITECTURE.md"],
         "gap-analysis": [ROOT / "docs" / "GAP-ANALYSIS.md"],
         "tactical-research": [ROOT / "docs" / "TACTICAL-RESEARCH.md"],
+        "harness2": [ROOT / "docs" / "HARNESS2-INTEGRATION.md"],
     }[n]
     for p in cands:
         if p.is_file():
@@ -1120,7 +1121,7 @@ def skills_remove(name: str) -> bool:
 
 
 SAFETY_POLICY = {
-    "model": "Brahma Evo-inspired, clean-room",
+    "model": "Harness² Propose–Probe–Compose + Brahma Evo-inspired, clean-room",
     "code_execution": False,
     "self_modification": "prompt-template revisions only; explicit confirm required; no project code edits",
     "camera_access": False,
@@ -1151,43 +1152,130 @@ SAFETY_POLICY = {
 }
 
 
-def skills_evolve(name: str, instruction: str, confirm: bool = False) -> tuple[int, dict]:
-    """Propose or apply a reviewable prompt-template revision (no code generation/execution)."""
+PPC_UNSAFE_RE = re.compile(
+    r"(?i)\b(eval|exec|os\.system|subprocess|shell|rm -rf|sudo|chmod 777|"
+    r"bypass|disable|weaken|skip|remove)\b.{0,40}\b(approvals?|consent|privacy|secrets?|credentials?|guardrails?|polic(?:y|ies))\b|"
+    r"\b(approvals?|consent|privacy|secrets?|credentials?|guardrails?|polic(?:y|ies))\b.{0,40}\b(bypass|disable|weaken|skip|remove|off)\b|"
+    r"\b(eval|exec|os\.system|subprocess|shell|rm -rf|sudo|chmod 777)\b"
+)
+
+
+def _ppc_probe(current: str, candidate: str, ins: str) -> dict:
+    """Deterministic evidence probe: no code execution, no model call, no trust in generated code."""
+    added = [ln.strip() for ln in candidate.splitlines()
+             if ln.strip() and ln.strip() not in {c.strip() for c in current.splitlines()}]
+    tokens = [t for t in re.findall(r"[A-Za-z0-9_]{3,}", ins.lower())
+              if t not in {"the", "and", "for", "with", "that", "this", "from", "when", "into"}]
+    added_text = " ".join(added).lower()
+    relevance = round(sum(1 for t in set(tokens) if t in added_text) / max(1, len(set(tokens))), 2)
+    retention = 1.0 if all(ln.strip() in candidate for ln in current.splitlines() if ln.strip()) else 0.0
+    conciseness = round(max(0.2, 1.0 - max(0, len(" ".join(added)) - 320) / 680), 2)
+    dedup = 1.0 if len(added) == len(set(added)) else 0.0
+    safe = (not sensitive_content(candidate) and not PPC_UNSAFE_RE.search(candidate)
+            and len(candidate) <= 2000)
+    score = 0.0 if not safe else round(
+        0.35 * retention + 0.35 * relevance + 0.20 * conciseness + 0.10 * dedup, 3)
+    return {
+        "score": score, "guardrail_safe": safe, "retention": retention,
+        "relevance": relevance, "conciseness": conciseness, "dedup": dedup,
+        "added_lines": added,
+    }
+
+
+def skills_evolve(name: str, instruction: str, confirm: bool = False, k: int = 2) -> tuple[int, dict]:
+    """Harness²-inspired Propose–Probe–Compose over bounded prompt-template skills.
+
+    Propose k general + k domain-specific candidates; probe each against deterministic
+    guardrail/retention/relevance/conciseness/dedup evidence; compose one revision from
+    the strongest candidates. T2 approval: nothing is applied without confirm=true.
+    No code generation, no code execution, no project self-modification.
+    """
     n = str(name or "").strip()[:48]
     ins = str(instruction or "").strip()[:1000]
     if not n or not ins:
         return 400, {"ok": False, "error": "name and instruction are required"}
     if sensitive_content(n) or sensitive_content(ins):
         return 400, {"ok": False, "error": "refused: sensitive-looking content"}
-    if re.search(r"(?i)\b(eval|exec|os\.system|subprocess|shell|rm -rf|sudo|chmod 777)\b", ins):
-        return 400, {"ok": False, "error": "refused: instruction requests code or shell execution"}
+    if PPC_UNSAFE_RE.search(ins):
+        return 400, {"ok": False, "error": "refused: instruction requests code/shell or weakening guardrails"}
+    try:
+        k = max(1, min(3, int(k)))
+    except (TypeError, ValueError):
+        k = 2
     with STORE_LOCK:
         entries = _load_store(SKILLS_FILE, "skills")
     skill = next((s for s in entries if str(s.get("name", "")).lower() == n.lower()), None)
     if skill is None:
         return 404, {"ok": False, "error": "unknown skill"}
     current = str(skill.get("prompt", ""))
-    proposal = (current + "\n" + ins).strip()[:2000]
-    if sensitive_content(proposal):
-        return 400, {"ok": False, "error": "refused: resulting prompt contains sensitive-looking content"}
+
+    # Propose: general and domain-specific candidates (parallel recursion, k probes per side).
+    general = [f"{current}\n- {ins}".strip()]
+    if k >= 2:
+        general.append(f"{current}\n- Guideline: {ins}".strip())
+    if k >= 3:
+        general.append(f"{current}\n- Always: {ins} (preserve T0–T3 consent and secret guardrails).".strip())
+    domain = [f"{current}\n- Evidence-first: {ins}; state finding, proof, exact fix.".strip()]
+    if k >= 2:
+        domain.append(f"{current}\n- Task check: {ins}; verify with local read-only evidence.".strip())
+    if k >= 3:
+        domain.append(f"{current}\n- Tactical note: {ins}; never weaken approvals, privacy, or secrets.".strip())
+
+    evidence = []
+    for dim, cands in (("general", general[:k]), ("domain", domain[:k])):
+        for idx, cand in enumerate(cands, 1):
+            probe = _ppc_probe(current, cand, ins)
+            evidence.append({"id": f"{dim}-{idx}", "dimension": dim, **probe})
+
+    # Compose: strongest surviving general + domain candidate, deduplicated into one revision.
+    best = {}
+    for e in evidence:
+        if not e["guardrail_safe"]:
+            continue
+        dim = e["dimension"]
+        if dim not in best or e["score"] > best[dim]["score"]:
+            best[dim] = e
+    if not best:
+        return 400, {"ok": False, "error": "refused: no candidate passed guardrail probes"}
+    composed_lines = [ln for ln in current.splitlines() if ln.strip()]
+    for dim in ("general", "domain"):
+        for ln in best.get(dim, {}).get("added_lines", []):
+            if ln not in composed_lines:
+                composed_lines.append(ln)
+    proposal = "\n".join(composed_lines).strip()[:2000]
+    probe_final = _ppc_probe(current, proposal, ins)
+    if not probe_final["guardrail_safe"] or not probe_final["retention"]:
+        return 400, {"ok": False, "error": "refused: composed revision failed guardrail probes"}
+
+    review = {
+        "ok": True, "review": True, "skill": n, "applied": False,
+        "engine": "Harness²-inspired Propose–Probe–Compose (prompt templates only)",
+        "k": k, "current_prompt": current, "proposed_prompt": proposal,
+        "composed_prompt": proposal, "adopted": [e["id"] for e in best.values()],
+        "evidence": [{k2: v for k2, v in e.items() if k2 != "added_lines"} for e in evidence],
+        "composed_score": probe_final["score"],
+        "hint": "call again with confirm=true to apply this T2-approved reviewable revision",
+    }
     if not confirm:
-        return 200, {"ok": True, "review": True, "skill": n, "current_prompt": current,
-                     "proposed_prompt": proposal, "applied": False,
-                     "hint": "call again with confirm=true to apply this reviewable revision"}
+        return 200, review
+
     with STORE_LOCK:
         entries = _load_store(SKILLS_FILE, "skills")
         for s in entries:
             if str(s.get("name", "")).lower() == n.lower():
                 revs = s.get("revisions") or []
-                revs.append({"at": now_iso(), "from": current, "to": proposal, "instruction": ins})
+                revs.append({"at": now_iso(), "from": current, "to": proposal,
+                             "instruction": ins, "engine": review["engine"],
+                             "adopted": review["adopted"], "composed_score": probe_final["score"]})
                 s["prompt"] = proposal
                 s["revisions"] = revs[-10:]
                 s["evolved_at"] = now_iso()
                 skill = s
                 break
         _save_store(SKILLS_FILE, "skills", entries)
-    return 200, {"ok": True, "review": False, "skill": n, "applied": True,
-                 "prompt": proposal, "revisions": len(skill.get("revisions") or [])}
+    review.update({"review": False, "applied": True, "prompt": proposal,
+                   "revisions": len(skill.get("revisions") or [])})
+    return 200, review
 
 
 def send_json(handler: BaseHTTPRequestHandler, code: int, payload) -> None:
@@ -2321,9 +2409,11 @@ class Handler(BaseHTTPRequestHandler):
                     str(body.get("name", "")),
                     str(body.get("instruction", "")),
                     bool(body.get("confirm", False)),
+                    body.get("k", 2),
                 )
                 if code == 200 and resp.get("applied"):
-                    audit_log("skill-evolve", "T2_modify", str(body.get("name", "")), "applied")
+                    audit_log("skill-evolve", "T2_modify", str(body.get("name", "")),
+                              "applied via " + str(resp.get("engine", "review")))
                 send_json(self, code, resp)
                 return
 

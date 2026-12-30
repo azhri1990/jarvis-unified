@@ -193,7 +193,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. UNIFIED CORE v3.8.6 · device telemetry");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. UNIFIED CORE v3.8.7 · device telemetry");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();
@@ -1183,7 +1183,7 @@ public class MainActivity extends Activity implements
 
     private void showDocsDialog() {
         String[] docs = {"README", "REBUILD-MAP", "architecture", "CHANGELOG", "device-map",
-            "gap-analysis", "tactical-research"};
+            "gap-analysis", "tactical-research", "harness2"};
         new AlertDialog.Builder(this)
                 .setTitle("Stack docs")
                 .setItems(docs, (d, which) -> fetchDoc(docs[which]))

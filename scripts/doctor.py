@@ -95,7 +95,7 @@ def main() -> int:
         ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
     except Exception as e:
         ok &= check(False, "Thinking Orbs bundle served", str(e))
-    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.8.6.apk"
+    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.8.7.apk"
     if apk.is_file():
         sz = apk.stat().st_size
         ok &= check(sz == 111308, "APK exact size", f"{sz:,} bytes ({sz / 1024:.1f} KiB)")
@@ -166,7 +166,7 @@ def main() -> int:
         ok &= check("mcu-reactor-frame" in hud_html and "mcu-theme" in hud_html
                     and "mcu-particles" in hud_html and "mcu-dock" in hud_html,
                     "MCU particle HUD skin", "particle orb + theme toggle + mic dock")
-        hud_css = urllib.request.urlopen(base + "/ui/hud.css?v=2.0.0", timeout=3).read().decode("utf-8", "replace")
+        hud_css = urllib.request.urlopen(base + "/ui/hud.css?v=2.1.0", timeout=3).read().decode("utf-8", "replace")
         themes = ["mk7", "mklv", "crimson", "emerald", "arctic", "violet"]
         ok &= check(all(f'data-mcu-theme="{t}"' in hud_css for t in themes)
                     and "mcu-powersave" in hud_css and "mcu-boot" in hud_css,
@@ -178,6 +178,10 @@ def main() -> int:
             base + "/api/chat", data=b'{"message":"time"}',
             headers={"Content-Type": "application/json"}, method="POST"), timeout=3).read())
         ok &= check(fast.get("source") == "local-fastpath", "fast-path intent engine", "instant local replies")
+        h2doc = urllib.request.urlopen(base + "/api/docs?name=harness2", timeout=3).read().decode("utf-8", "replace")
+        ok &= check("Propose–Probe–Compose" in h2doc and "T2 approval" in h2doc,
+                    "Harness² Propose–Probe–Compose skill evolution",
+                    "guarded prompt-template revisions · no code execution")
         audit = json.loads(urllib.request.urlopen(base + "/api/audit?limit=5", timeout=3).read())
         appr = json.loads(urllib.request.urlopen(base + "/api/approvals", timeout=3).read())
         desk = json.loads(urllib.request.urlopen(base + "/api/desk", timeout=3).read())

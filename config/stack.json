@@ -1,6 +1,6 @@
 {
   "name": "iron-jarvis",
-  "version": "3.8.6",
+  "version": "3.8.7",
   "description": "Unified deduplicated JARVIS / TACTICAL CORE / Iron Man HUD / Thinking Orbs / Termux / OpenCode stack for iCode.",
   "host": "127.0.0.1",
   "port": 8099,
