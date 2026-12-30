@@ -8,3 +8,4 @@ __pycache__/
 .DS_Store
 projects/android-control-plane/dist/
 projects/android-control-plane/local.properties
+projects/joyride/

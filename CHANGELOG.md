@@ -167,3 +167,7 @@
   foreground prototype).
 - Installed local `joyride-v0.1.30.apk` and verified `inc.fun.joyride` v0.1.30 (31),
   launcher `inc.fun.joyride.MainActivity`; documented in `docs/device-map.md`.
+- Confirmed from GitHub that the installed APK is byte-for-byte the official
+  `fundotinc/joyride` release `v0.1.30` (`SHA-256 2659b705…db4`), cloned the MIT source
+  into `projects/joyride/` (4.8 MB shallow checkout), and downloaded the release APK
+  there with matching checksum. `projects/joyride/` is gitignored as an upstream checkout.
