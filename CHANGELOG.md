@@ -530,3 +530,7 @@
 - Added `docs/HARNESS2-INTEGRATION.md` (served at `/api/docs?name=harness2`, HUD + APK
   docs viewers), `scripts/test_skills_ppc.py` (offline unit checks), and a doctor check.
 - APK v3.8.7 (versionCode 23, 111,308 bytes / 108.7 KiB) exposes the new doc in its viewer.
+- Latency pass: removed browser-dependent noauth providers (`duckduckgo-web`,
+  `cloudflare-playground`) that required unavailable Playwright Chromium, leaving one active
+  credential-free `aihorde` connection inside the single OmniRoute gateway; live chat
+  latency dropped from ~16.8 s to ~12.2 s with deterministic routing.
