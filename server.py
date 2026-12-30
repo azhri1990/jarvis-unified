@@ -64,6 +64,7 @@ CHAT_LOCK = threading.Lock()
 MEMORY_FILE = STATE_DIR / "memory.json"
 SKILLS_FILE = STATE_DIR / "skills.json"
 STORE_LOCK = threading.Lock()
+_WEATHER_CACHE_LOCK = threading.Lock()
 SENSITIVE_RE = re.compile(
     r"(?i)(sk-[A-Za-z0-9_-]{16,}|bearer\s+[A-Za-z0-9._-]{12,}|mcp_token|"
     r"eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|"
@@ -695,6 +696,58 @@ def doc_lookup(name: str):
     return None, "document not found"
 
 
+# ---- Desk weather (keyless Open-Meteo, cached, graceful offline) ----
+
+WMO_CODES = {
+    0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+    45: "Fog", 48: "Depositing rime fog", 51: "Light drizzle", 53: "Moderate drizzle",
+    55: "Dense drizzle", 61: "Slight rain", 63: "Moderate rain", 65: "Heavy rain",
+    71: "Slight snow", 73: "Moderate snow", 75: "Heavy snow", 80: "Rain showers",
+    81: "Moderate rain showers", 82: "Violent rain showers", 95: "Thunderstorm",
+    96: "Thunderstorm with slight hail", 99: "Thunderstorm with heavy hail",
+}
+_WEATHER_CACHE: dict = {"at": 0.0, "data": None, "key": ""}
+
+
+def weather_payload(lat: float | None = None, lon: float | None = None) -> dict:
+    cfg = CONFIG.get("weather", {})
+    la = float(lat if lat is not None else cfg.get("latitude", 23.93))
+    lo = float(lon if lon is not None else cfg.get("longitude", 90.41))
+    key = f"{la:.2f},{lo:.2f}"
+    ttl = float(cfg.get("cache_seconds", 600))
+    with _WEATHER_CACHE_LOCK:
+        if _WEATHER_CACHE["data"] and _WEATHER_CACHE["key"] == key and time.time() - _WEATHER_CACHE["at"] < ttl:
+            return _WEATHER_CACHE["data"]
+    url = ("https://api.open-meteo.com/v1/forecast?latitude=" + urllib.parse.quote(str(la))
+           + "&longitude=" + urllib.parse.quote(str(lo))
+           + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code"
+           + "&timezone=auto")
+    try:
+        with urllib.request.urlopen(url, timeout=4) as resp:
+            obj = json.loads(resp.read().decode("utf-8", "replace"))
+        cur = obj.get("current") or {}
+        code = int(cur.get("weather_code", -1))
+        data = {
+            "ok": True, "provider": "open-meteo (keyless)",
+            "location": cfg.get("location", "Narsingdi District"),
+            "latitude": la, "longitude": lo,
+            "timezone": obj.get("timezone"),
+            "temperature_c": cur.get("temperature_2m"),
+            "feels_like_c": cur.get("apparent_temperature"),
+            "humidity_pct": cur.get("relative_humidity_2m"),
+            "weather_code": code,
+            "condition": WMO_CODES.get(code, "Unknown"),
+            "at": now_iso(),
+            "cached": False,
+        }
+        with _WEATHER_CACHE_LOCK:
+            _WEATHER_CACHE.update({"at": time.time(), "data": data, "key": key})
+        return data
+    except Exception as e:
+        return {"ok": False, "provider": "open-meteo", "location": cfg.get("location", ""),
+                "error": f"{type(e).__name__}: {str(e)[:120]}", "condition": "Weather unavailable"}
+
+
 # ---- Persistent memory & deterministic Skill Forge (prompt templates only) ----
 
 def _load_store(path: Path, key: str) -> list[dict]:
@@ -828,6 +881,12 @@ SAFETY_POLICY = {
     "secret_guardrail": True,
     "audio_retention": False,
     "human_in_the_loop": True,
+    "risk_tiers": {
+        "T0_observe": "local read-only probes, automatic and logged",
+        "T1_reversible": "memory/skill/UI changes, automatic with backup",
+        "T2_modify": "review-before-save draft or skill evolution, explicit confirm required",
+        "T3_destructive": "always refused or requires explicit user action outside this API",
+    },
     "note": "Skills are bounded prompt templates. Evolution proposes a reviewable revision; "
             "nothing is applied without confirm=true, and credential-shaped values are refused.",
 }
@@ -1120,6 +1179,14 @@ class Handler(BaseHTTPRequestHandler):
                     "suggestions": suggestions,
                     "tone": "calm, precise, composed British register — honest diagnostics only",
                 })
+                return
+            if path == "/api/weather":
+                try:
+                    lat = float((qs.get("lat") or [""])[0]) if qs.get("lat") else None
+                    lon = float((qs.get("lon") or [""])[0]) if qs.get("lon") else None
+                except ValueError:
+                    lat = lon = None
+                send_json(self, 200, weather_payload(lat, lon))
                 return
             if path == "/api/index":
                 q = (qs.get("q") or [""])[0]
@@ -1504,6 +1571,38 @@ class Handler(BaseHTTPRequestHandler):
                 if not message:
                     send_json(self, 400, {"ok": False, "error": "message is required"})
                     return
+
+                # Fast-path intents: instant deterministic local replies, no LLM call.
+                low_raw = message.lower().strip()
+                fast_reply = None
+                if low_raw in ("status", "health", "systems", "system status", "check status"):
+                    hp = health_payload()
+                    fast_reply = (f"Systems nominal, sir." if not hp.get("degraded") else "I see degraded paths, sir.")
+                    fast_reply += f" HUD v{hp.get('version')} · uptime {round(hp.get('uptime_s', 0))}s\n"
+                    fast_reply += "\n".join(f"- {k}: {v.get('state')}" for k, v in hp.get("services", {}).items())
+                elif low_raw in ("weather", "temperature", "forecast", "weather report"):
+                    w = weather_payload()
+                    fast_reply = (f"{w.get('temperature_c')}°C, {w.get('condition')} in {w.get('location')}. "
+                                  f"Feels like {w.get('feels_like_c')}°C, humidity {w.get('humidity_pct')}% "
+                                  f"(Open-Meteo)." if w.get("ok") else "Weather feed unavailable at the moment, sir.")
+                elif low_raw in ("time", "what time is it", "current time"):
+                    fast_reply = f"Local time is {time.strftime('%H:%M:%S')}, sir."
+                elif low_raw in ("brief", "briefing", "good morning", "good afternoon", "good evening"):
+                    hour = time.localtime().tm_hour
+                    salute = "Good morning, sir." if hour < 12 else ("Good afternoon, sir." if hour < 18 else "Good evening, sir.")
+                    svc = probe_services()
+                    issues = [k for k, s in svc.items() if s.get("state") not in ("ok", "auth-required")]
+                    fast_reply = salute + (" All canonical paths operational." if not issues
+                                          else f" Attention: {', '.join(issues)} unresponsive.")
+                if fast_reply is not None:
+                    with CHAT_LOCK:
+                        CHAT_HISTORY.append({"role": "user", "content": message, "agent": agent, "at": time.time(), "source": "text"})
+                        CHAT_HISTORY.append({"role": "assistant", "content": fast_reply, "agent": agent, "at": time.time(), "source": "local-fastpath"})
+                        del CHAT_HISTORY[:-100]
+                    send_json(self, 200, {"ok": True, "agent": agent, "reply": fast_reply,
+                                          "source": "local-fastpath", "latency_ms": 0})
+                    return
+
                 mode = str(body.get("mode") or "chat").strip().lower()
                 MODE_HINTS = {
                     "plan": "Respond with a concise numbered plan and the single first action.",

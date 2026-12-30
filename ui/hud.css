@@ -560,3 +560,154 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--cyan-soft); }
 @media (prefers-reduced-motion: reduce) {
   .brand-mark, .mcu-reactor-frame > i { animation: none; }
 }
+
+/* ── MCU 3-column constellation layout (reference HUD) ───────────────── */
+#view-hud.mcu-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.mcu-rail { display: flex; flex-direction: column; gap: 12px; }
+.mcu-center { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+
+.mcu-center-title {
+  font-family: var(--mono);
+  font-size: clamp(22px, 3.2vw, 34px);
+  letter-spacing: 0.42em;
+  text-align: center;
+  color: var(--cyan-soft);
+  text-shadow: 0 0 22px rgba(63, 216, 255, 0.42);
+  padding: 4px 0 0;
+}
+.mcu-hero-metric {
+  font-family: var(--mono);
+  font-size: clamp(15px, 2.2vw, 24px);
+  letter-spacing: 0.18em;
+  text-align: center;
+  color: var(--text);
+  border-bottom: 1px solid rgba(63, 216, 255, 0.22);
+  padding-bottom: 8px;
+}
+.mcu-mode-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.mcu-mode-chips .mcu-btn.active { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 10px rgba(63,216,255,.18); }
+
+.orb-panel {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  min-height: 410px;
+  padding: 18px 14px 14px;
+  background: radial-gradient(circle at 50% 38%, rgba(20, 62, 96, 0.22), transparent 68%), var(--panel);
+}
+.mcu-particles {
+  width: min(100%, 420px);
+  height: min(56vw, 420px);
+  display: block;
+}
+.main-orb.mcu-core-orb {
+  position: absolute;
+  top: calc(18px + min(28vw, 210px) - 40px);
+  left: 50%; transform: translateX(-50%);
+  width: 80px; height: 80px;
+  opacity: 0.42;
+  pointer-events: none;
+}
+.orb-state {
+  margin-top: -6px;
+  font-family: var(--mono);
+  font-size: 10px; letter-spacing: 0.24em;
+  padding: 6px 14px; border-radius: 999px;
+  border: 1px solid rgba(245, 185, 66, 0.45);
+  background: rgba(245, 185, 66, 0.10);
+  color: var(--gold);
+}
+.orb-state::before { content: "● "; color: var(--gold); }
+.orb-detail { font-size: 12px; color: var(--muted); margin-top: 6px; text-align: center; }
+.orb-meta { font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; color: var(--muted); margin-top: 4px; }
+
+/* Corner-bracket telemetry blocks */
+.mcu-block {
+  position: relative;
+  background: rgba(7, 17, 30, 0.72);
+  border: 1px solid rgba(63, 216, 255, 0.16);
+  padding: 10px 12px;
+  font-family: var(--mono);
+}
+.mcu-block::before, .mcu-block::after {
+  content: ""; position: absolute; width: 12px; height: 12px;
+  border: 1px solid var(--cyan); opacity: .7;
+}
+.mcu-block::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.mcu-block::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+.mcu-block-title {
+  font-size: 9.5px; letter-spacing: 0.18em; color: var(--cyan);
+  border-bottom: 1px solid rgba(63, 216, 255, 0.14);
+  padding-bottom: 6px; margin-bottom: 7px;
+}
+.mcu-block-body {
+  font-size: 10.5px; line-height: 1.65; color: var(--text);
+  white-space: pre-wrap; word-break: break-word;
+}
+.mcu-block-body a { color: var(--cyan-soft); text-decoration: none; }
+.mcu-block-body a:hover { color: var(--cyan); text-decoration: underline; }
+.mcu-block-body .badge {
+  font-size: 8.5px; padding: 1px 5px; border-radius: 2px;
+  border: 1px solid currentColor; margin-left: 6px;
+}
+
+/* Mobile bottom dock with central glowing mic FAB */
+.mcu-dock {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: space-around;
+  gap: 4px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(5, 11, 20, 0.92);
+  border-top: 1px solid rgba(63, 216, 255, 0.18);
+  backdrop-filter: blur(10px);
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em;
+}
+.mcu-dock a {
+  flex: 1; text-align: center; color: var(--muted);
+  text-decoration: none; padding: 8px 2px;
+}
+.mcu-dock a.active, .mcu-dock a:hover { color: var(--cyan); }
+.mcu-dock a.mcu-mic {
+  flex: 0 0 58px; height: 58px; margin-top: -22px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--cyan-soft), var(--cyan) 55%, #0b2940 100%);
+  box-shadow: 0 0 22px rgba(63, 216, 255, 0.55), 0 0 8px rgba(255, 255, 255, 0.5);
+  color: #03101c; font-size: 22px;
+}
+footer.footer { bottom: 62px; }
+
+@media (min-width: 760px) {
+  #view-hud.mcu-layout {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(210px, 1fr) minmax(340px, 1.55fr) minmax(210px, 1fr);
+    gap: 14px;
+  }
+  #view-hud .orb-panel { grid-row: auto; min-height: 460px; }
+  .mcu-particles { height: min(38vw, 440px); }
+  .main-orb.mcu-core-orb { top: calc(18px + min(19vw, 220px) - 40px); }
+  .mcu-dock { display: none; }
+  footer.footer { bottom: 0; }
+}
+
+.mcu-weather {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 16px;
+  border-color: rgba(63, 216, 255, 0.28);
+}
+.mcu-weather-main { display: flex; align-items: center; gap: 16px; }
+.mcu-weather-main b { font-family: var(--mono); font-size: 32px; font-weight: 400; color: var(--text); }
+.mcu-weather-main div { display: flex; flex-direction: column; gap: 2px; }
+.mcu-weather-main strong { font-size: 14px; color: var(--text); }
+.mcu-weather-main span { font-size: 12px; color: var(--muted); }
+.mcu-weather-main small { font-family: var(--mono); font-size: 9px; color: var(--cyan); letter-spacing: 0.08em; }
+.mcu-weather-icon { font-size: 28px; color: var(--gold); text-shadow: 0 0 14px rgba(245,185,66,.5); }
+.mcu-shortcuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mcu-shortcuts .mcu-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 10px 10px; text-align: left; font-size: 10px;
+}
+.mcu-shortcuts .mcu-btn small { font-family: var(--sans); font-size: 9px; letter-spacing: 0; color: var(--muted); }

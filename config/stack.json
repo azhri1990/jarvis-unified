@@ -39,6 +39,13 @@
       "role": "opencode-cli-server"
     }
   },
+  "weather": {
+    "provider": "open-meteo",
+    "latitude": 23.93,
+    "longitude": 90.41,
+    "location": "Narsingdi District",
+    "cache_seconds": 600
+  },
   "voice": {
     "persona": "J.A.R.V.I.S.",
     "language": "en-GB",

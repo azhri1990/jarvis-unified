@@ -333,3 +333,25 @@
   `searchIndex`/`cyberScan`/`getStackMap`/`getBriefing` JS bridges.
 - `doctor.py` extended with index, cyber scan, canonical owner map, and MCU HUD checks:
   `OK (with 1 warning: OmniRoute unresponsive)`.
+
+### MCU Particle HUD rebuild + web research (v2.1.0, 2026-12-30)
+
+- Web research across MCU JARVIS HUD lineage confirmed the reference design grammar:
+  `ankitjha67/JARVIS` (particle radar core reflecting agent state, Desk weather card,
+  shortcut tiles, fast-path intents, T0–T3 risk tiers), `Schnee111/shorekeeper-cascade-client`
+  (3D Spectro Particle Orb), `xxjun9527/jarvis-holographic` (Iron Man AR/3D HUD),
+  `opsonusdh/Termux-TUI` (Jarvis cyan/green Termux TUI), and `sam3gp8/jarvis-aio`
+  (MCU-inspired goals + HUD). All clean-room, no code/assets copied.
+- Rebuilt HUD (`ui/hud-particles.js`, `ui/index.html`, `ui/hud.css`, `ui/hud.js?v=2.0.0`)
+  around a pure Canvas 2D 3D Fibonacci-sphere **particle constellation orb** (280 dots,
+  violet rim, constellation links, orbital rings, degree dial, core flare), 3-column
+  tactical rails (TABS/TIMELINE/VOICE LINE/SIGNAL SCAN | orb + weather + mode chips + matrix |
+  TELEMETRY/GOALS/PROCESSING LOG), corner-bracket panels, and mobile bottom dock with
+  raised glowing mic FAB.
+- `server.py`: keyless cached `/api/weather` (Open-Meteo, Narsingdi District default,
+  graceful offline), fast-path intents (`status`, `weather`, `time`, `brief`) with instant
+  `local-fastpath` replies, and T0–T3 `risk_tiers` in `/api/policy`.
+- APK v2.1.0 (versionCode 6, ~101 KB, installed & launched): `McuHudView` now renders the
+  same 3D particle constellation sphere, native Desk weather card, raised central mic FAB,
+  and `/api/weather` polling; verified live `/api/weather`, `/api/memory`, `/api/cyber/scan`.
+- `doctor.py` adds particle HUD, weather, and fast-path checks.

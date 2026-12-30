@@ -162,12 +162,25 @@ public class MainActivity extends Activity implements
         nav.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 4), UiKit.dp(this, 2), UiKit.dp(this, 4));
         for (int i = 0; i < 5; i++) {
             final int idx = i;
-            Button b = UiKit.btn(this, TAB_NAMES[i], UiKit.col(this, R.color.bg_bar), UiKit.col(this, R.color.muted), 0);
-            b.setTextSize(11.5f);
-            b.setMinimumHeight(UiKit.dp(this, 46));
+            boolean micFab = (i == TAB_VOICE);
+            Button b = UiKit.btn(this, micFab ? "◉" : TAB_NAMES[i],
+                micFab ? UiKit.col(this, R.color.mcu_holo) : UiKit.col(this, R.color.bg_bar),
+                micFab ? UiKit.col(this, R.color.bg_deep) : UiKit.col(this, R.color.muted),
+                micFab ? UiKit.col(this, R.color.mcu_reactor) : 0);
+            b.setTextSize(micFab ? 20f : 11.5f);
+            b.setMinimumHeight(UiKit.dp(this, micFab ? 50 : 46));
             b.setOnClickListener(v -> selectTab(idx));
             navButtons[i] = b;
-            nav.addView(b, UiKit.weightLp(1f, this, 2));
+            LinearLayout.LayoutParams lp = UiKit.weightLp(1f, this, 2);
+            if (micFab) {
+                lp.width = UiKit.dp(this, 54);
+                lp.height = UiKit.dp(this, 54);
+                lp.weight = 0f;
+                lp.topMargin = -UiKit.dp(this, 16);
+                b.setBackground(UiKit.bg(this, UiKit.col(this, R.color.mcu_holo),
+                    UiKit.col(this, R.color.mcu_reactor), 27));
+            }
+            nav.addView(b, lp);
         }
         root.addView(nav);
         setContentView(root);
@@ -179,6 +192,7 @@ public class MainActivity extends Activity implements
         fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v2.0.0 · MCU · V3Code · iCode · Termux");
         handleIntent(getIntent());
         refreshHealth();
+        refreshWeather();
     }
 
     @Override
@@ -278,8 +292,12 @@ public class MainActivity extends Activity implements
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         for (int i = 0; i < 5; i++) {
             boolean active = i == idx;
-            navButtons[i].setTextColor(active ? UiKit.col(this, R.color.cyan) : UiKit.col(this, R.color.muted));
-            navButtons[i].setBackgroundColor(active ? UiKit.col(this, R.color.panel) : UiKit.col(this, R.color.bg_bar));
+            if (i == TAB_VOICE) {
+                navButtons[i].setTextColor(UiKit.col(this, R.color.bg_deep));
+            } else {
+                navButtons[i].setTextColor(active ? UiKit.col(this, R.color.cyan) : UiKit.col(this, R.color.muted));
+                navButtons[i].setBackgroundColor(active ? UiKit.col(this, R.color.mcu_panel) : UiKit.col(this, R.color.bg_bar));
+            }
         }
         if (idx == TAB_DECK) updatePanels();
         if (idx == TAB_CHAT) syncChatHistory(false);
@@ -459,12 +477,28 @@ public class MainActivity extends Activity implements
         if (focusMode) {
             poller.scheduleWithFixedDelay(() -> deviceReport.sampleCpu(), 0, 2, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(this::refreshHealth, 3, 60, TimeUnit.SECONDS);
+            poller.scheduleWithFixedDelay(this::refreshWeather, 5, 600, TimeUnit.SECONDS);
         } else {
             poller.scheduleWithFixedDelay(() -> deviceReport.sampleCpu(), 0, 2, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(this::refreshStatus, 0, 5, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(this::refreshHealth, 3, 15, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(() -> fsm.checkWatchdog(), 1, 2, TimeUnit.SECONDS);
         }
+        poller.scheduleWithFixedDelay(this::refreshWeather, 5, 600, TimeUnit.SECONDS);
+    }
+
+    private void refreshWeather() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/weather", 6000);
+            if (!r.ok()) return;
+            try {
+                final JSONObject w = new JSONObject(r.body);
+                ui.post(() -> {
+                    if (deckPanel != null) deckPanel.setWeather(w);
+                });
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     private void stopPolling() {

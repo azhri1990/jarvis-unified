@@ -43,7 +43,7 @@ public final class SystemPanel {
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         root.addView(title, bottomMargin(8));
 
-        versionLine = UiKit.tv(ctx, "JARVIS Deck v2.0.0 · MCU · V3Code · iCode · Termux", 12.5f, UiKit.col(ctx, R.color.muted));
+        versionLine = UiKit.tv(ctx, "JARVIS Deck v2.1.0 · MCU Particle Core · V3Code · iCode · Termux", 12.5f, UiKit.col(ctx, R.color.muted));
         root.addView(versionLine, bottomMargin(8));
 
         LinearLayout diagCard = card("Diagnostics");

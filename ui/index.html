@@ -36,67 +36,136 @@
 
 <main>
   <!-- HUD -->
-  <section class="view" id="view-hud">
-    <div class="panel orb-panel">
-      <div class="mcu-reactor-frame" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
-      <div class="reticle" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-      <svg id="main-orb" class="main-orb" width="150" height="150" aria-label="Agent status orb"></svg>
-      <div class="orb-state" id="orb-state">IDLE</div>
-      <div class="orb-detail" id="orb-detail">Connecting to unified stack…</div>
-      <div class="orb-meta" id="orb-meta">—</div>
-      <div class="mcu-telemetry">
-        <span id="mcu-pwr">PWR —</span><span id="mcu-stt">STT —</span>
-        <span id="mcu-gw">GW —</span><span id="mcu-up">UP —</span>
+  <section class="view mcu-layout" id="view-hud">
+    <div class="mcu-rail mcu-rail-left">
+      <div class="mcu-block">
+        <div class="mcu-block-title">● TABS</div>
+        <div class="mcu-block-body" id="mcu-tabs">
+          <div><a href="/" data-view="hud">HUD BOARD</a></div>
+          <div><a href="/chat.html" data-view="chat">JARVIS CHAT</a></div>
+          <div><a href="/voice.html" data-view="voice">VOICE LINE</a></div>
+          <div><a href="/selfhealstatus.html" data-view="selfheal">SELF-HEAL</a></div>
+          <div><a href="/docs.html" data-view="docs">DOCS</a></div>
+        </div>
+      </div>
+      <div class="mcu-block">
+        <div class="mcu-block-title">● TIMELINE / TODAY</div>
+        <div class="mcu-block-body" id="mcu-timeline">Loading briefing…</div>
+      </div>
+      <div class="mcu-block">
+        <div class="mcu-block-title">● VOICE LINE / STANDBY</div>
+        <div class="mcu-block-body" id="mcu-voice-line">HOLD SPACE TO TALK · ESC TO STOP</div>
+      </div>
+      <div class="mcu-block">
+        <div class="mcu-block-title">● SIGNAL SCAN</div>
+        <div class="mcu-block-body" id="mcu-signal">Scanning canonical stack…</div>
+      </div>
+
+      <div class="panel agents-panel">
+        <div class="panel-title">AGENTS</div>
+        <div class="agent-row">
+          <button class="agent-chip jarvis" data-agent="jarvis" data-go="chat">JARVIS<small>Primary assistant</small></button>
+          <button class="agent-chip ultron" data-agent="ultron" data-go="chat">ULTRON<small>Security / autonomy</small></button>
+        </div>
+        <div class="quick-links">
+          <a href="/chat.html" class="mini-link">Open chat</a>
+          <a href="/wake-watch.html" class="mini-link">Wake watch</a>
+          <a href="/docs.html?name=README" class="mini-link">Docs</a>
+        </div>
       </div>
     </div>
 
-    <div class="panel agents-panel">
-      <div class="panel-title">AGENTS</div>
-      <div class="agent-row">
-        <button class="agent-chip jarvis" data-agent="jarvis" data-go="chat">JARVIS<small>Primary assistant</small></button>
-        <button class="agent-chip ultron" data-agent="ultron" data-go="chat">ULTRON<small>Security / autonomy</small></button>
+    <div class="mcu-center">
+      <div class="mcu-center-title">J.A.R.V.I.S.</div>
+      <div class="panel orb-panel">
+        <div class="mcu-reactor-frame" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+        <div class="reticle" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <canvas id="mcu-particles" class="mcu-particles" aria-label="Particle constellation orb"></canvas>
+        <svg id="main-orb" class="main-orb mcu-core-orb" width="150" height="150" aria-label="Agent status orb"></svg>
+        <div class="orb-state" id="orb-state">IDLE</div>
+        <div class="orb-detail" id="orb-detail">Connecting to unified stack…</div>
+        <div class="orb-meta" id="orb-meta">—</div>
+        <div class="mcu-telemetry">
+          <span id="mcu-pwr">PWR —</span><span id="mcu-stt">STT —</span>
+          <span id="mcu-gw">GW —</span><span id="mcu-up">UP —</span>
+        </div>
       </div>
-      <div class="quick-links">
-        <a href="/chat.html" class="mini-link">Open chat</a>
-        <a href="/wake-watch.html" class="mini-link">Wake watch</a>
-        <a href="/docs.html?name=README" class="mini-link">Docs</a>
+      <div class="mcu-hero-metric" id="mcu-hero-metric">SYSTEMS NOMINAL</div>
+      <div class="panel mcu-weather" id="mcu-weather">
+        <div class="mcu-weather-main">
+          <b id="wx-temp">—°C</b>
+          <div><strong id="wx-condition">Connecting…</strong><span id="wx-loc">—</span><small id="wx-meta">Open-Meteo</small></div>
+        </div>
+        <span class="mcu-weather-icon" id="wx-icon" aria-hidden="true">◉</span>
+      </div>
+      <div class="mcu-shortcuts">
+        <button class="mcu-btn" data-mcu="focus" type="button">Focus<small>Quiet mode</small></button>
+        <button class="mcu-btn" data-mcu="memories" type="button">Memories<small>Recall core</small></button>
+        <button class="mcu-btn" data-mcu="theme" type="button">Theme<small>MK VII / LV</small></button>
+      </div>
+      <div class="mcu-mode-chips" id="mcu-mode-chips">
+        <button class="mcu-btn active" data-mode="chat" type="button">CHAT</button>
+        <button class="mcu-btn" data-mode="plan" type="button">PLAN</button>
+        <button class="mcu-btn" data-mode="debug" type="button">DEBUG</button>
+        <button class="mcu-btn" data-mode="review" type="button">REVIEW</button>
+        <button class="mcu-btn" data-mode="analyze" type="button">ANALYZE</button>
+      </div>
+      <div class="panel services-panel">
+        <div class="panel-title">SERVICE MATRIX <span class="pill" id="health-pill">CHECKING</span></div>
+        <div id="service-list" class="service-list"></div>
       </div>
     </div>
 
-    <div class="panel services-panel">
-      <div class="panel-title">SERVICE MATRIX <span class="pill" id="health-pill">CHECKING</span></div>
-      <div id="service-list" class="service-list"></div>
-    </div>
-
-    <div class="panel wake-panel">
-      <div class="panel-title">VOICE / WAKE FEED</div>
-      <div class="kv">
-        <div><span>Wake word</span><b id="wake-word">jarvis</b></div>
-        <div><span>Listening</span><b id="wake-listening">no</b></div>
-        <div><span>Chunks</span><b id="wake-chunks">0</b></div>
-        <div><span>Bytes</span><b id="wake-bytes">0</b></div>
-        <div><span>STT (Hex)</span><b id="wake-stt">—</b></div>
-        <div><span>Voice</span><b id="wake-voice">—</b></div>
-        <div><span>Skydive (Android)</span><b id="wake-skydive">—</b></div>
+    <div class="mcu-rail mcu-rail-right">
+      <div class="mcu-block">
+        <div class="mcu-block-title">● TELEMETRY / STACK</div>
+        <div class="mcu-block-body" id="mcu-telemetry">Sampling…</div>
       </div>
-      <div id="recovery-hint" class="recovery-hint" hidden></div>
-    </div>
-
-    <div class="panel mcu-panel">
-      <div class="panel-title">MARK VII // V3CODE · ICODE · TERMUX <span class="pill" id="mcu-mode-pill">READY</span></div>
-      <div class="mcu-query-row">
-        <input id="mcu-query" type="text" autocomplete="off" placeholder="Semantic index query… e.g. OmniRoute recovery" aria-label="Index query">
-        <button class="mcu-btn" data-mcu="index" type="button">INDEX</button>
-        <button class="mcu-btn" data-mcu="context" type="button">CONTEXT</button>
+      <div class="mcu-block">
+        <div class="mcu-block-title">● GOALS / PRIORITIES</div>
+        <div class="mcu-block-body" id="mcu-goals">Loading pinned memories…</div>
       </div>
-      <div class="mcu-btn-row">
-        <button class="mcu-btn" data-mcu="cyber" type="button">CYBER</button>
-        <button class="mcu-btn" data-mcu="map" type="button">STACK MAP</button>
-        <button class="mcu-btn" data-mcu="brief" type="button">BRIEFING</button>
-        <button class="mcu-btn" data-mcu="draft" type="button">DRAFT</button>
+      <div class="mcu-block">
+        <div class="mcu-block-title">● PROCESSING LOG</div>
+        <div class="mcu-block-body" id="mcu-log">Awaiting events…</div>
+      </div>
+      <div class="panel wake-panel">
+        <div class="panel-title">VOICE / WAKE FEED</div>
+        <div class="kv">
+          <div><span>Wake word</span><b id="wake-word">jarvis</b></div>
+          <div><span>Listening</span><b id="wake-listening">no</b></div>
+          <div><span>Chunks</span><b id="wake-chunks">0</b></div>
+          <div><span>Bytes</span><b id="wake-bytes">0</b></div>
+          <div><span>STT (Hex)</span><b id="wake-stt">—</b></div>
+          <div><span>Voice</span><b id="wake-voice">—</b></div>
+          <div><span>Skydive (Android)</span><b id="wake-skydive">—</b></div>
+        </div>
+        <div id="recovery-hint" class="recovery-hint" hidden></div>
+      </div>
+      <div class="panel mcu-panel">
+        <div class="panel-title">MARK VII // V3CODE · ICODE · TERMUX <span class="pill" id="mcu-mode-pill">READY</span></div>
+        <div class="mcu-query-row">
+          <input id="mcu-query" type="text" autocomplete="off" placeholder="Semantic index query… e.g. OmniRoute recovery" aria-label="Index query">
+          <button class="mcu-btn" data-mcu="index" type="button">INDEX</button>
+          <button class="mcu-btn" data-mcu="context" type="button">CONTEXT</button>
+        </div>
+        <div class="mcu-btn-row">
+          <button class="mcu-btn" data-mcu="cyber" type="button">CYBER</button>
+          <button class="mcu-btn" data-mcu="map" type="button">STACK MAP</button>
+          <button class="mcu-btn" data-mcu="brief" type="button">BRIEFING</button>
+          <button class="mcu-btn" data-mcu="draft" type="button">DRAFT</button>
+        </div>
       </div>
     </div>
   </section>
+
+  <nav class="mcu-dock" aria-label="Quick dock">
+    <a href="/" data-view="hud"><span>Home</span></a>
+    <a href="/chat.html" data-view="chat"><span>Chat</span></a>
+    <a href="/voice.html" data-view="voice" class="mcu-mic" aria-label="Voice"><span>◉</span></a>
+    <a href="/selfhealstatus.html" data-view="selfheal"><span>System</span></a>
+    <a href="/docs.html" data-view="docs"><span>Docs</span></a>
+  </nav>
 
   <div class="mcu-drawer" id="mcu-drawer" hidden>
     <div class="panel mcu-drawer-panel">

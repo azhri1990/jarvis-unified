@@ -57,8 +57,13 @@ One canonical owner per function, no duplicate servers or agents:
   no code or assets copied, no telemetry, no code execution.
 - **iCode:** MCP tool plane `:33609/mcp`, phone control, canonical agent runtime.
 - **Termux:** host OmniRoute `:20128`, bridge `:8788`, `jarvis_recover.sh`, MCU boot banner.
-- **HUD:** Mark VII / Mark LV arc-reactor skin (`ui/hud.css?v=2.0.0`) with theme toggle,
-  telemetry strip, and tactical Index / Context / Cyber / Map / Briefing / Draft controls.
+- **HUD:** Mark VII / Mark LV MCU particle-constellation skin (`ui/hud-particles.js`,
+  `ui/hud.css?v=2.0.0`) — 3D dot sphere with violet rim, orbital rings, degree dial,
+  corner-bracket rails (TABS/TIMELINE/TELEMETRY/GOALS/PROCESSING LOG), Desk weather
+  (`/api/weather`, keyless Open-Meteo), mode chips, mobile mic dock, and tactical
+  Index / Context / Cyber / Map / Briefing / Draft controls.
+- **Fast-path & safety:** instant local intents (`status`, `weather`, `time`, `brief`)
+  plus T0–T3 `risk_tiers` in `/api/policy`.
 
 Open the HUD at `http://127.0.0.1:8099/` (or install the JARVIS APK and point it at the
 local default; it expects this exact port and API). All 48 `.html` routes referenced by

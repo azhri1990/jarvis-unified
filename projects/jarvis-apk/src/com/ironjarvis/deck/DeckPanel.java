@@ -31,6 +31,7 @@ public final class DeckPanel {
     private final TextView svcSummary;
     private final LinearLayout svcList;
     private final TextView voiceInfo;
+    private final TextView weatherText;
     private final Button onlineButton;
 
     public DeckPanel(Context ctx, Callback cb) {
@@ -77,6 +78,12 @@ public final class DeckPanel {
         hero.addView(heroCol, heroColLp);
         root.addView(hero, bottomMargin(10));
 
+        LinearLayout wxCard = card("DESK · WEATHER");
+        weatherText = UiKit.mono(ctx, "Connecting to Open-Meteo…", 12f, UiKit.col(ctx, R.color.text));
+        weatherText.setTextIsSelectable(true);
+        wxCard.addView(weatherText);
+        root.addView(wxCard, bottomMargin(10));
+
         root.addView(sectionLabel("Quick actions"), bottomMargin(4));
         addActionRow(root, new String[][]{
             {"Speak", "speak"}, {"Chat", "chat"}, {"HUD Orbs", "hud"}
@@ -110,6 +117,16 @@ public final class DeckPanel {
 
     public McuHudView getOrb() {
         return orb;
+    }
+
+    public void setWeather(JSONObject w) {
+        if (w == null || !w.optBoolean("ok", false)) {
+            weatherText.setText("Weather unavailable offline.");
+            return;
+        }
+        weatherText.setText(w.optDouble("temperature_c", -999) + "°C · " + w.optString("condition", "—")
+            + " — " + w.optString("location", "—") + "\nFeels " + w.optDouble("feels_like_c", -999)
+            + "°C · H " + w.optInt("humidity_pct", 0) + "% · " + w.optString("provider", "Open-Meteo"));
     }
 
     public void update(JarvisFsm.Snapshot fsm, boolean online, JSONObject health, JSONObject status,
@@ -224,9 +241,19 @@ public final class DeckPanel {
     }
 
     private LinearLayout card() {
+        return card(null);
+    }
+
+    private LinearLayout card(String title) {
         LinearLayout l = UiKit.col(ctx);
         l.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12));
         l.setBackground(UiKit.bg(ctx, UiKit.col(ctx, R.color.mcu_panel), UiKit.col(ctx, R.color.mcu_edge), 12));
+        if (title != null) {
+            TextView t = UiKit.tv(ctx, title, 11f, UiKit.col(ctx, R.color.cyan));
+            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setPadding(0, 0, 0, UiKit.dp(ctx, 6));
+            l.addView(t);
+        }
         return l;
     }
 

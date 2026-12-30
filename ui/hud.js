@@ -1,4 +1,5 @@
 import { mountOrb } from "/ui/vendor/orb-core.js";
+import { initParticleOrb } from "/ui/hud-particles.js";
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -104,7 +105,11 @@ function setAgent(agent) {
   if (input) input.placeholder = `Message ${currentAgent.toUpperCase()}…`;
 }
 
+let mcuState = "idle";
+let mcuChatMode = "chat";
+
 function mountThinkingOrb(orbState, variant, detail) {
+  mcuState = orbState || "idle";
   const svg = $("#main-orb");
   if (!svg) return;
   const state = ["idle", "working", "reasoning", "searching", "background", "using", "retrying", "compacting", "waiting"].includes(orbState)
@@ -278,7 +283,7 @@ async function sendChat(message) {
     const r = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, agent: currentAgent }),
+      body: JSON.stringify({ message, agent: currentAgent, mode: mcuChatMode }),
     });
     const data = await r.json();
     const meta = `${String(data.agent || currentAgent).toUpperCase()} · ${data.source || "server"}${data.model ? " · " + data.model : ""}${data.latency_ms != null ? " · " + data.latency_ms + "ms" : ""}`;
@@ -550,6 +555,19 @@ async function mcuAction(action) {
   const pill = $("#mcu-mode-pill");
   if (pill) pill.textContent = action.toUpperCase();
   try {
+    if (action === "theme") { applyMcuTheme(mcuTheme === "mk7" ? "mklv" : "mk7"); return; }
+    if (action === "focus") {
+      const cur = (window.JarvisNative?.isFocusMode?.()) ? false : true;
+      window.JarvisNative?.setFocusMode?.(cur);
+      return mcuDrawer("FOCUS MODE", cur
+        ? "Focus ON · minimal polling · zero orb animation inside the native app.\nUse the APK Edge Beacon for the Command Dock."
+        : "Focus OFF · full telemetry active.");
+    }
+    if (action === "memories") {
+      const d = await fetch("/api/memory", { cache: "no-store" }).then(r => r.json());
+      const lines = (d.entries || []).map(m => `[${esc(m.tier || "working")}/${esc(m.category || "note")}] ${esc(m.key)}: ${esc(m.value)}`);
+      return mcuDrawer("MEMORY CORE", lines.join("\n") || "No stored memories yet. Say 'remember …' to note something.");
+    }
     if (action === "index") {
       const d = await fetch("/api/index?q=" + encodeURIComponent(q) + "&limit=8", { cache: "no-store" }).then(r => r.json());
       const lines = (d.hits || []).map(h => `${esc(h.path)}:${h.line} [${h.score}]\n  ${esc(h.snippet)}`);
@@ -596,3 +614,76 @@ async function mcuAction(action) {
 }
 
 $$("[data-mcu]").forEach(btn => btn.addEventListener("click", () => mcuAction(btn.dataset.mcu)));
+
+// ── Particle constellation orb + Desk weather + tactical rails ─────────
+initParticleOrb($("#mcu-particles"), () => mcuTheme, () => mcuState);
+
+function wxIcon(code) {
+  if (code === 0 || code === 1) return "☀";
+  if (code >= 95) return "⚡";
+  if (code >= 61) return "☂";
+  if (code >= 45) return "≋";
+  return "◉";
+}
+
+async function refreshDeskWeather() {
+  try {
+    const w = await fetch("/api/weather", { cache: "no-store" }).then(r => r.json());
+    if (!w.ok) return;
+    const t = $("#wx-temp"), c = $("#wx-condition"), l = $("#wx-loc"), m = $("#wx-meta"), ic = $("#wx-icon");
+    if (t) t.textContent = `${w.temperature_c}°C`;
+    if (c) c.textContent = w.condition || "—";
+    if (l) l.textContent = w.location || "—";
+    if (m) m.textContent = `FEELS ${w.feels_like_c}°C · H ${w.humidity_pct}% · ${w.provider}`;
+    if (ic) ic.textContent = wxIcon(w.weather_code);
+  } catch (_) {}
+}
+refreshDeskWeather();
+setInterval(refreshDeskWeather, 600000);
+
+function setBlock(id, lines) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = Array.isArray(lines) ? lines.join("\n") : String(lines);
+}
+
+async function refreshTacticalRails() {
+  try {
+    const [brief, st, mem, cyber, chat] = await Promise.all([
+      fetch("/api/briefing", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+      fetch("/api/status", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+      fetch("/api/memory", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+      fetch("/api/cyber/scan", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+      fetch("/api/chat", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+    ]);
+    const svc = brief.services || {};
+    const issues = brief.issues || [];
+    const hero = $("#mcu-hero-metric");
+    if (hero) hero.textContent = issues.length ? `ATTENTION · ${issues.join(" / ").toUpperCase()}` : "ALL SYSTEMS NOMINAL";
+
+    setBlock("mcu-timeline", (brief.suggestions || []).map((s, i) => `${String(i + 1).padStart(2, "0")}:00  ${s}`).join("\n") || "No items.");
+    setBlock("mcu-voice-line", `${String(brief.salutation || "STANDBY")}\nWAKE: ${esc((st.voice || {}).wake_word || "jarvis")} · HEX ${esc(((st.voice || {}).stt || {}).state || "—")}\nHOLD SPACE TO TALK · ESC TO STOP`);
+    setBlock("mcu-signal", (brief.suggestions || []).map(s => "› " + s).join("\n") || "No signals.");
+    setBlock("mcu-telemetry", Object.entries(svc).map(([k, v]) => `● ${k.toUpperCase()} ${String(v.state || "—").toUpperCase()}`).join("\n"));
+    const pinned = (mem.entries || []).filter(e => e.pinned).slice(0, 5);
+    setBlock("mcu-goals", pinned.length ? pinned.map(e => `● ${esc(e.key)}: ${esc(String(e.value).slice(0, 90))}`).join("\n") : "No pinned goals. Say 'remember …'.");
+    const trace = (st.orb || {}).history || [];
+    const recent = (chat.messages || []).slice(-4).map(m => `${m.role === "user" ? "YOU" : "JARVIS"}: ${esc(String(m.content).slice(0, 80))}`);
+    setBlock("mcu-log", [
+      `CYBER ${cyber.clean ? "CLEAN" : "FINDINGS"} · ${cyber.scanned_files || 0} FILES`,
+      `ORB ${String((st.orb || {}).state || "idle").toUpperCase()}`,
+      ...(trace.length ? [`TRACE ${esc(String(trace[trace.length - 1].detail || "").slice(0, 80))}`] : []),
+      ...recent,
+    ].join("\n"));
+  } catch (_) {}
+}
+refreshTacticalRails();
+setInterval(refreshTacticalRails, 12000);
+
+$$("#mcu-mode-chips [data-mode]").forEach(btn => btn.addEventListener("click", () => {
+  mcuChatMode = btn.dataset.mode || "chat";
+  $$("#mcu-mode-chips [data-mode]").forEach(b => b.classList.toggle("active", b === btn));
+  if (pillSet) pillSet("MODE " + mcuChatMode.toUpperCase());
+}));
+function pillSet(text) { const p = $("#mcu-mode-pill"); if (p) p.textContent = text; }
+
+$$(".mcu-dock a").forEach(a => a.classList.toggle("active", a.dataset.view === (VIEW_ROUTES[location.pathname] || "hud")));

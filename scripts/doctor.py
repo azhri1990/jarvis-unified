@@ -140,8 +140,16 @@ def main() -> int:
         ok &= check({"V3Code-inspired", "iCode", "Termux", "APK", "Hex STT"}.issubset(owners),
                     "canonical stack owner map", ", ".join(sorted(owners)))
         hud_html = urllib.request.urlopen(base + "/", timeout=3).read().decode("utf-8", "replace")
-        ok &= check("mcu-reactor-frame" in hud_html and "mcu-theme" in hud_html,
-                    "MCU Mark VII / LV HUD skin", "arc-reactor frame + theme toggle")
+        ok &= check("mcu-reactor-frame" in hud_html and "mcu-theme" in hud_html
+                    and "mcu-particles" in hud_html and "mcu-dock" in hud_html,
+                    "MCU particle HUD skin", "particle orb + theme toggle + mic dock")
+        wx = json.loads(urllib.request.urlopen(base + "/api/weather", timeout=6).read())
+        ok &= check("provider" in wx and "location" in wx, "Desk weather endpoint",
+                    f"{wx.get('temperature_c', 'offline')}°C · {wx.get('condition', wx.get('error', '—'))}")
+        fast = json.loads(urllib.request.urlopen(urllib.request.Request(
+            base + "/api/chat", data=b'{"message":"time"}',
+            headers={"Content-Type": "application/json"}, method="POST"), timeout=3).read())
+        ok &= check(fast.get("source") == "local-fastpath", "fast-path intent engine", "instant local replies")
     except Exception as e:
         ok &= check(False, "V3Code/MCU core checks", str(e))
 
