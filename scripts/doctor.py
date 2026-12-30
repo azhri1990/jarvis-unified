@@ -182,6 +182,11 @@ def main() -> int:
         ok &= check("Propose–Probe–Compose" in h2doc and "T2 approval" in h2doc,
                     "Harness² Propose–Probe–Compose skill evolution",
                     "guarded prompt-template revisions · no code execution")
+        distill = json.loads(urllib.request.urlopen(urllib.request.Request(
+            base + "/api/skills/distill", data=b'{"min_uses":2}',
+            headers={"Content-Type": "application/json"}, method="POST"), timeout=3).read())
+        ok &= check(distill.get("ok") is True and distill.get("applied") is False,
+                    "Guarded collective distillation (review-only)", "no auto-create / auto-apply")
         audit = json.loads(urllib.request.urlopen(base + "/api/audit?limit=5", timeout=3).read())
         appr = json.loads(urllib.request.urlopen(base + "/api/approvals", timeout=3).read())
         desk = json.loads(urllib.request.urlopen(base + "/api/desk", timeout=3).read())

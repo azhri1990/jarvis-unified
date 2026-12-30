@@ -51,7 +51,24 @@ def main() -> int:
         assert server.skills_evolve("missing", "anything")[0] == 404
         assert server.skills_evolve("", "anything")[0] == 400
 
-        print("PASS: Propose–Probe–Compose review, T2 confirm, rollback, guardrails, dedup")
+        # 5. Guarded collective distillation: recurring safe memories -> T2 draft only.
+        server.MEMORY_FILE = Path(td) / "memory.json"
+        ok1, e1, err = server.memory_add("hud-refresh-fix", "Use no-store cache for HUD assets", tier="long")
+        ok2, e2, err = server.memory_add("approval-rule", "Never bypass approvals", tier="long")
+        assert ok1 and ok2
+        with server.STORE_LOCK:
+            mem = json.loads(server.MEMORY_FILE.read_text())["entries"]
+            for e in mem:
+                e["uses"] = 4
+            server._save_store(server.MEMORY_FILE, "entries", mem)
+        code, draft = server.skills_distill("distilled-test", min_uses=2)
+        assert code == 200 and draft["review"] is True and draft["applied"] is False
+        assert "hud-refresh-fix" in draft["prompt"] and "approval-rule" not in draft["prompt"]
+        assert all(ev["key"] != "approval-rule" for ev in draft["evidence"])
+        stored_skills = json.loads(server.SKILLS_FILE.read_text())["skills"]
+        assert len(stored_skills) == 1 and stored_skills[0]["name"] == "verify-first", "distill auto-created a skill"
+
+        print("PASS: Propose–Probe–Compose, T2 confirm, rollback, guardrails, dedup, guarded distillation")
         return 0
 
 

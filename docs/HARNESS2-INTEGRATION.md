@@ -43,4 +43,18 @@ curl -sS -X POST http://127.0.0.1:8099/api/skills/evolve \
   -d '{"name":"my-skill","instruction":"Cite one verified local fact before acting","k":2,"confirm":true}'
 ```
 
+## Guarded collective distillation (`/api/skills/distill`)
+
+Recurring proven memories (`uses >= min_uses`, default 2) are distilled into a **review-only**
+prompt-template skill draft — no skill is created or applied automatically. Memories touching
+approvals, consent, privacy, secrets, credentials, passwords, OTPs, payments, money, or
+security are excluded before composition, alongside `PPC_UNSAFE_RE` and `sensitive_content`
+checks. Evidence cites memory keys and use counts only; the draft must then be explicitly
+saved via `/api/skills` and evolved via `/api/skills/evolve` with `confirm=true` (T2).
+
+```bash
+curl -sS -X POST http://127.0.0.1:8099/api/skills/distill \
+  -H 'Content-Type: application/json' -d '{"min_uses":2}'
+```
+
 Verification: `python3 scripts/test_skills_ppc.py` (offline unit checks, no network).

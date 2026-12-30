@@ -329,6 +329,8 @@ def health_payload(force: bool = False) -> dict:
             "selfheal": "/api/selfheal/status",
             "memory": "/api/memory",
             "skills": "/api/skills",
+            "skills_evolve": "/api/skills/evolve",
+            "skills_distill": "/api/skills/distill",
             "policy": "/api/policy",
             "briefing": "/api/briefing",
             "index": "/api/index",
@@ -1276,6 +1278,65 @@ def skills_evolve(name: str, instruction: str, confirm: bool = False, k: int = 2
     review.update({"review": False, "applied": True, "prompt": proposal,
                    "revisions": len(skill.get("revisions") or [])})
     return 200, review
+
+
+DISTILL_GUARD_RE = re.compile(
+    r"(?i)\b(approv|consent|privacy|secret|credential|guardrail|password|otp|payment|card|money|bank|security)\b"
+)
+
+
+def skills_distill(name: str = "", min_uses: int = 2) -> tuple[int, dict]:
+    """Guarded collective distillation: recurring proven memories -> T2 skill *draft*.
+
+    Never auto-creates or auto-applies a skill. Cites memory keys + use counts only;
+    refuses memories touching approvals, privacy, secrets, money, or security.
+    """
+    try:
+        min_uses = max(1, min(20, int(min_uses)))
+    except (TypeError, ValueError):
+        min_uses = 2
+    with STORE_LOCK:
+        entries = _load_store(MEMORY_FILE, "entries")
+    candidates = [e for e in entries
+                  if int(e.get("uses", 0)) >= min_uses
+                  and not DISTILL_GUARD_RE.search(str(e.get("key", "")) + " " + str(e.get("value", "")))
+                  and not sensitive_content(str(e.get("key", "")) + " " + str(e.get("value", "")))
+                  and not PPC_UNSAFE_RE.search(str(e.get("value", "")))]
+    if not candidates:
+        return 200, {"ok": True, "review": True, "applied": False, "drafts": [],
+                     "engine": "Guarded collective distillation (T2 draft)",
+                     "reason": f"no safe recurring memories with uses >= {min_uses}"}
+    candidates.sort(key=lambda e: (-int(e.get("uses", 0)), str(e.get("key", ""))))
+    lines = ["Apply only verified local evidence. Preserve T0–T3 approvals, privacy, and secret guardrails."]
+    evidence = []
+    for e in candidates[:12]:
+        key = str(e.get("key", ""))[:64]
+        val = re.sub(r"\s+", " ", str(e.get("value", "")).strip())[:240]
+        rule = f"- [{key}] {val}"
+        if sensitive_content(rule) or PPC_UNSAFE_RE.search(rule) or DISTILL_GUARD_RE.search(rule):
+            continue
+        lines.append(rule)
+        evidence.append({"key": key, "uses": int(e.get("uses", 0)),
+                         "category": e.get("category"), "tier": e.get("tier")})
+    draft_name = str(name or "").strip()[:48]
+    if draft_name and not re.fullmatch(r"[A-Za-z0-9 _.-]+", draft_name):
+        return 400, {"ok": False, "error": "invalid skill name"}
+    if not evidence:
+        return 200, {"ok": True, "review": True, "applied": False, "drafts": [],
+                     "engine": "Guarded collective distillation (T2 draft)",
+                     "reason": "all recurring memories failed guardrail probes"}
+    prompt = "\n".join(lines).strip()[:2000]
+    # Guardrail probe against the base prompt ensures no weakening rule slipped through.
+    probe = _ppc_probe(lines[0], prompt, " ".join(e["key"] for e in evidence))
+    if not probe["guardrail_safe"]:
+        return 400, {"ok": False, "error": "refused: distilled draft failed guardrail probes"}
+    return 200, {
+        "ok": True, "review": True, "applied": False,
+        "engine": "Guarded collective distillation (T2 draft)",
+        "suggested_name": draft_name or ("distilled-" + time.strftime("%Y%m%d-%H%M%S")),
+        "prompt": prompt, "evidence": evidence, "composed_score": probe["score"],
+        "hint": "review first; save explicitly via /api/skills, then evolve via /api/skills/evolve (T2 confirm)",
+    }
 
 
 def send_json(handler: BaseHTTPRequestHandler, code: int, payload) -> None:
@@ -2414,6 +2475,17 @@ class Handler(BaseHTTPRequestHandler):
                 if code == 200 and resp.get("applied"):
                     audit_log("skill-evolve", "T2_modify", str(body.get("name", "")),
                               "applied via " + str(resp.get("engine", "review")))
+                send_json(self, code, resp)
+                return
+
+            if path == "/api/skills/distill":
+                body = self._json_body() if self.command == "POST" else {}
+                code, resp = skills_distill(
+                    str(body.get("name", "")),
+                    body.get("min_uses", 2),
+                )
+                audit_log("skill-distill-draft", "T0_observe",
+                          str(resp.get("suggested_name", "none")), "review only · no write")
                 send_json(self, code, resp)
                 return
 

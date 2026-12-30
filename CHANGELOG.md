@@ -530,6 +530,11 @@
 - Added `docs/HARNESS2-INTEGRATION.md` (served at `/api/docs?name=harness2`, HUD + APK
   docs viewers), `scripts/test_skills_ppc.py` (offline unit checks), and a doctor check.
 - APK v3.8.7 (versionCode 23, 111,308 bytes / 108.7 KiB) exposes the new doc in its viewer.
+- Added guarded collective distillation (`POST /api/skills/distill`): recurring safe
+  memories (`uses >= 2`) compose a review-only prompt-template skill draft citing keys and
+  use counts; memories touching approvals, privacy, secrets, money, or security are excluded,
+  and nothing is created or applied without explicit T2 confirmation. Unit-tested in
+  `scripts/test_skills_ppc.py`.
 - Latency pass: removed browser-dependent noauth providers (`duckduckgo-web`,
   `cloudflare-playground`) that required unavailable Playwright Chromium, leaving one active
   credential-free `aihorde` connection inside the single OmniRoute gateway; live chat
