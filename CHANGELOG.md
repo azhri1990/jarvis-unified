@@ -373,3 +373,28 @@
   `mcu://stop|undo|audit|approvals|tasks` deep links.
 - `doctor.py` adds streaming + governance checks; `docs/GAP-ANALYSIS.md` updated with
   closed gaps. `OK (with 1 warning: OmniRoute unresponsive)`.
+
+### ULTRON research + defect rectification (v3.0.1, 2026-12-30)
+
+- Researched the ULTRON ecosystem (`modelscope/ultron` 227★ collective Memory/Skill/Harness
+  Hubs, `arslanfarooqui784-tech/ultron` 3-tier approvals + emergency STOP + guarded nightly
+  self-review, `TerraRoot3/OpenUltron`, `irronman216/Ultron`, `ultron-hq/openhud`, and MCU
+  canon). Findings in `docs/ULTRON-RESEARCH.md` (served at `/api/docs?name=ultron-research`).
+- Rewrote `agents/ultron.md` as a tactical, terse, evidence-first defensive security and
+  authorized-repair subagent with collective memory/skill distillation, T0–T3 consent,
+  STOP compliance, and strict secret/consent red lines.
+- **Rectified defects:**
+  - APK `startPolling()` had 3 duplicate weather schedulers (caused burst `/api/weather`
+    requests); now exactly one 600 s poller.
+  - `Prefs.normalizeUrl()` rejected invalid schemes (`javascript:`, `file:`) and empty hosts.
+  - `ui/hud.js` double-escaped plain-text strings passed to `textContent` (`setBlock` /
+    `mcuDrawer`); introduced `plain()` for raw text, kept `esc()` for `innerHTML`.
+  - `server.py` `call_gateway_stream()` mishandled non-SSE JSON gateway replies; now parses
+    `choices[0].message.content` as a single delta.
+  - `memory_add()` rejected non-ASCII keys (e.g. Bengali); now allows printable Unicode
+    keys while still blocking control chars, `..`, and leading `/`.
+  - Stale port facts in `README.md`, `docs/device-map.md`, `docs/REBUILD-MAP.md`,
+    `docs/ARCHITECTURE.md` corrected: agentd uses `--port 0` (ephemeral), larpcode/OpenCode
+    live ports are discovered dynamically via `/proc` (`40089` / `42289`), configured
+    `:33429`/`:39715` are fallbacks only.
+- APK v3.0.1 (versionCode 8), docs viewer includes `gap-analysis` + `ultron-research`.

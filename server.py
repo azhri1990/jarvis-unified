@@ -637,11 +637,29 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     full = []
     try:
+        ctype = ""
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            for raw_line in r:
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            raw_body = b""
+            if "text/event-stream" not in ctype:
+                raw_body = r.read(2_000_000)
+            lines = (raw_body.decode("utf-8", "replace").splitlines() if raw_body else r)
+            for raw_line in lines:
                 if cancel.is_set():
                     return False, "".join(full), "stopped"
-                line = raw_line.decode("utf-8", "replace").strip()
+                line = raw_line.decode("utf-8", "replace").strip() if isinstance(raw_line, bytes) else raw_line.strip()
+                if not line:
+                    continue
+                if "text/event-stream" not in ctype:
+                    try:
+                        obj = json.loads(line)
+                        delta = obj.get("choices", [{}])[0].get("message", {}).get("content", "")
+                        if delta:
+                            full.append(delta)
+                            on_delta(delta)
+                        return True, "".join(full), None
+                    except Exception:
+                        continue
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
@@ -738,7 +756,8 @@ def fs_list(rel_or_abs: str):
 
 
 def doc_lookup(name: str):
-    allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture", "gap-analysis"}
+    allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture",
+               "gap-analysis", "ultron-research"}
     n = (name or "README").strip()
     if n.endswith(".md"):
         n = n[:-3]
@@ -751,6 +770,7 @@ def doc_lookup(name: str):
         "device-map": [ROOT / "docs" / "device-map.md"],
         "architecture": [ROOT / "docs" / "ARCHITECTURE.md"],
         "gap-analysis": [ROOT / "docs" / "GAP-ANALYSIS.md"],
+        "ultron-research": [ROOT / "docs" / "ULTRON-RESEARCH.md"],
     }[n]
     for p in cands:
         if p.is_file():
@@ -862,7 +882,7 @@ def memory_add(key: str, value: str, tier: str = "working",
     v = str(value or "").strip()[:4096]
     t = str(tier or "working").strip().lower()
     c = str(category or infer_memory_category(v)).strip().lower()
-    if not re.fullmatch(r"[A-Za-z0-9 _./:-]+", k):
+    if any(ch.isspace() and ch != " " for ch in k) or any(ord(ch) < 32 for ch in k) or ".." in k or k.startswith("/"):
         return False, {}, "invalid memory key"
     if not v:
         return False, {}, "memory value is required"
@@ -943,6 +963,7 @@ SAFETY_POLICY = {
     "secret_guardrail": True,
     "audio_retention": False,
     "human_in_the_loop": True,
+    "ultron_role": "defensive security, red-team, monitoring and authorized repair (docs/ULTRON-RESEARCH.md)",
     "risk_tiers": {
         "T0_observe": "local read-only probes, automatic and logged",
         "T1_reversible": "memory/skill/UI changes, automatic with backup",

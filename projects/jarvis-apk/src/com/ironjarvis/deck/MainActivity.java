@@ -189,7 +189,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v3.0.0 · Streaming MCU · V3Code · iCode · Termux");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v3.0.1 · Streaming MCU · V3Code · iCode · Termux");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();
@@ -474,12 +474,10 @@ public class MainActivity extends Activity implements
             t.setDaemon(true);
             return t;
         });
+        poller.scheduleWithFixedDelay(() -> deviceReport.sampleCpu(), 0, 2, TimeUnit.SECONDS);
         if (focusMode) {
-            poller.scheduleWithFixedDelay(() -> deviceReport.sampleCpu(), 0, 2, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(this::refreshHealth, 3, 60, TimeUnit.SECONDS);
-            poller.scheduleWithFixedDelay(this::refreshWeather, 5, 600, TimeUnit.SECONDS);
         } else {
-            poller.scheduleWithFixedDelay(() -> deviceReport.sampleCpu(), 0, 2, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(this::refreshStatus, 0, 5, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(this::refreshHealth, 3, 15, TimeUnit.SECONDS);
             poller.scheduleWithFixedDelay(() -> fsm.checkWatchdog(), 1, 2, TimeUnit.SECONDS);
@@ -1199,7 +1197,8 @@ public class MainActivity extends Activity implements
     }
 
     private void showDocsDialog() {
-        String[] docs = {"README", "REBUILD-MAP", "architecture", "CHANGELOG", "device-map"};
+        String[] docs = {"README", "REBUILD-MAP", "architecture", "CHANGELOG", "device-map",
+            "gap-analysis", "ultron-research"};
         new AlertDialog.Builder(this)
                 .setTitle("Stack docs")
                 .setItems(docs, (d, which) -> fetchDoc(docs[which]))

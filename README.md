@@ -8,8 +8,8 @@ project installed in iCode.
 - **HUD / API server:** `http://127.0.0.1:8099` (matches the JARVIS Android APK's default)
 - **Launcher:** `iron-jarvis` → `/usr/local/bin/iron-jarvis`
 - **Model gateway:** OmniRoute `http://127.0.0.1:20128` (single canonical provider)
-- **Agent runtime:** larpcode `:33429` (canonical) + OpenCode CLI/server `:39715`
-- **Phone / MCP plane:** iCode agentd `:33025`, iCode MCP `:33609`
+- **Agent runtime:** larpcode `serve` (canonical; live port discovered via `/proc`, configured fallback `:33429`) + OpenCode CLI/server (`serve`, discovered dynamically, fallback `:39715`)
+- **Phone / MCP plane:** iCode agentd (`--port 0`, ephemeral), iCode MCP `:33609`
 - **Local STT:** Hex `3.9.1` (signed Linux ARM64 CLI) with `Parakeet Unified English`
 - **Voice identity:** J.A.R.V.I.S. (`en-GB`, calm British male cadence); iCode Android
   speech set to `en-GB` with `spoken_replies: InBubble`. Android's specific TTS voice
@@ -29,7 +29,7 @@ iron-jarvis stop
 
 ### Android APK — JARVIS Deck
 
-`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.0.0, ~105 KB, pure
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.0.1, ~105 KB, pure
 framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
 provides an MCU-style deterministic FSM core (`JarvisFsm`) with watchdog + telemetry, a
 cinematic Mark VII / Mark LV arc-reactor HUD (`McuHudView`) with audio-reactive spectrum
@@ -43,7 +43,7 @@ and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-3.0.0.apk
+# signed APK: dist/JarvisDeck-3.0.1.apk
 ```
 
 Streaming SSE chat + STOP/barge-in (`/api/chat/stream`, `/api/stop`), interactive T2/T3

@@ -7,7 +7,7 @@ key, so both apps can coexist during migration.
 
 - **Label:** JARVIS Deck
 - **Package:** `com.ironjarvis.deck`
-- **Version:** 3.0.0 (versionCode 7)
+- **Version:** 3.0.1 (versionCode 8)
 - **Min / target SDK:** 26 / 34
 - **Size:** ~105 KB
 - **Dependencies:** pure Android framework Java (no AndroidX, no Gradle, no native `.so`)

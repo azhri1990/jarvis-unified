@@ -57,7 +57,7 @@ The older `deck.agent.app` remains installed with its own signature and is not o
   ┌──────────────────────────────────────────────────────────────────┐
   │  larpcode :33429 (canonical agent server)                        │
   │  OpenCode :39715 (CLI/client)  ·  iCode MCP :33609               │
-  │  iCode agentd :33025 (phone/MCP plane)                            │
+  │  iCode agentd (--port 0, ephemeral · phone/MCP plane)              │
   │  Hex MCP (local stdio) → recorded meetings (read-only)           │
   └──────────────────────────────────────────────────────────────────┘
              ▲

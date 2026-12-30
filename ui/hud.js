@@ -30,6 +30,7 @@ let activeReplying = false;
 let serviceTimer = null;
 
 function esc(s) {
+const plain = (v) => String(v == null ? "" : v);
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
@@ -637,11 +638,11 @@ async function mcuAction(action) {
     }
     if (action === "undo") {
       const d = await fetch("/api/undo", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json());
-      return mcuDrawer("UNDO", d.ok ? "Restored last reversible action: " + esc(d.undone) : esc(d.error || "Undo stack empty"));
+      return mcuDrawer("UNDO", d.ok ? "Restored last reversible action: " + plain(d.undone) : plain(d.error || "Undo stack empty"));
     }
     if (action === "audit") {
       const d = await fetch("/api/audit?limit=50", { cache: "no-store" }).then(r => r.json());
-      const lines = (d.entries || []).map(e => `${esc(e.at)}  ${esc(e.tier)}  ${esc(e.action)}  ${esc(e.detail)} → ${esc(e.outcome)}`);
+      const lines = (d.entries || []).map(e => `${plain(e.at)}  ${plain(e.tier)}  ${plain(e.action)}  ${plain(e.detail)} → ${plain(e.outcome)}`);
       return mcuDrawer("ACTION AUDIT TRAIL", lines.join("\n") || "No actions logged yet.");
     }
     if (action === "tasks" || action === "approvals") {
@@ -649,40 +650,40 @@ async function mcuAction(action) {
         fetch("/api/desk", { cache: "no-store" }).then(r => r.json()),
         fetch("/api/approvals", { cache: "no-store" }).then(r => r.json()),
       ]);
-      const tasks = (dk.tasks || []).map(t => `${t.done ? "[x]" : "[ ]"} ${esc(t.text)}`).join("\n");
-      const notes = (dk.notes || []).map(n => "• " + esc(n.text)).join("\n");
-      const appr = (ap.approvals || []).map(a => `${esc(a.id)} ${esc(a.tier)} ${esc(a.action)}: ${esc(a.detail)}`).join("\n");
+      const tasks = (dk.tasks || []).map(t => `${t.done ? "[x]" : "[ ]"} ${plain(t.text)}`).join("\n");
+      const notes = (dk.notes || []).map(n => "• " + plain(n.text)).join("\n");
+      const appr = (ap.approvals || []).map(a => `${plain(a.id)} ${plain(a.tier)} ${plain(a.action)}: ${plain(a.detail)}`).join("\n");
       return mcuDrawer("DESK · TASKS / NOTES / APPROVALS",
         `TASKS\n${tasks || "  none"}\n\nNOTES\n${notes || "  none"}\n\nPENDING APPROVALS\n${appr || "  none"}`);
     }
     if (action === "memories") {
       const d = await fetch("/api/memory", { cache: "no-store" }).then(r => r.json());
-      const lines = (d.entries || []).map(m => `[${esc(m.tier || "working")}/${esc(m.category || "note")}] ${esc(m.key)}: ${esc(m.value)}`);
+      const lines = (d.entries || []).map(m => `[${plain(m.tier || "working")}/${plain(m.category || "note")}] ${plain(m.key)}: ${plain(m.value)}`);
       return mcuDrawer("MEMORY CORE", lines.join("\n") || "No stored memories yet. Say 'remember …' to note something.");
     }
     if (action === "index") {
       const d = await fetch("/api/index?q=" + encodeURIComponent(q) + "&limit=8", { cache: "no-store" }).then(r => r.json());
-      const lines = (d.hits || []).map(h => `${esc(h.path)}:${h.line} [${h.score}]\n  ${esc(h.snippet)}`);
+      const lines = (d.hits || []).map(h => `${plain(h.path)}:${h.line} [${h.score}]\n  ${plain(h.snippet)}`);
       return mcuDrawer("LOCAL SEMANTIC INDEX · " + d.files + " FILES", lines.join("\n\n") || "No hits.");
     }
     if (action === "context") {
       const d = await fetch("/api/context?q=" + encodeURIComponent(q), { cache: "no-store" }).then(r => r.json());
-      const hits = (d.index_hits || []).map(h => `  ${esc(h.path)}:${h.line} — ${esc(h.snippet)}`).join("\n");
-      const mem = (d.pinned_memories || []).map(m => `  [${esc(m.tier || "working")}] ${esc(m.key)}: ${esc(m.value)}`).join("\n");
-      return mcuDrawer("CONTEXT BRIDGE", `${esc(d.mode)}\n\nINDEX:\n${hits || "  (none)"}\n\nPINNED MEMORY:\n${mem || "  (none)"}\n\nSTACK:\n${JSON.stringify(d.stack || {}, null, 2)}`);
+      const hits = (d.index_hits || []).map(h => `  ${plain(h.path)}:${h.line} — ${plain(h.snippet)}`).join("\n");
+      const mem = (d.pinned_memories || []).map(m => `  [${plain(m.tier || "working")}] ${plain(m.key)}: ${plain(m.value)}`).join("\n");
+      return mcuDrawer("CONTEXT BRIDGE", `${plain(d.mode)}\n\nINDEX:\n${hits || "  (none)"}\n\nPINNED MEMORY:\n${mem || "  (none)"}\n\nSTACK:\n${JSON.stringify(d.stack || {}, null, 2)}`);
     }
     if (action === "cyber") {
       const d = await fetch("/api/cyber/scan", { cache: "no-store" }).then(r => r.json());
-      const findings = (d.findings || []).map(f => `${esc(f.path)}:${f.line} [${esc(f.rule)}] ${esc(f.snippet)}`).join("\n");
-      return mcuDrawer("CYBER PROTECTION", `clean: ${d.clean}\nscanned_files: ${d.scanned_files}\nmode: ${esc(d.mode)}\n\n${findings || "No unsafe patterns detected."}`);
+      const findings = (d.findings || []).map(f => `${plain(f.path)}:${f.line} [${plain(f.rule)}] ${plain(f.snippet)}`).join("\n");
+      return mcuDrawer("CYBER PROTECTION", `clean: ${d.clean}\nscanned_files: ${d.scanned_files}\nmode: ${plain(d.mode)}\n\n${findings || "No unsafe patterns detected."}`);
     }
     if (action === "map") {
       const d = await fetch("/api/stack/map", { cache: "no-store" }).then(r => r.json());
-      return mcuDrawer("CANONICAL STACK MAP · " + esc(d.theme), JSON.stringify(d.canonical_owners || {}, null, 2));
+      return mcuDrawer("CANONICAL STACK MAP · " + plain(d.theme), JSON.stringify(d.canonical_owners || {}, null, 2));
     }
     if (action === "brief") {
       const d = await fetch("/api/briefing", { cache: "no-store" }).then(r => r.json());
-      return mcuDrawer("TACTICAL BRIEFING", `${esc(d.salutation)}\n${esc(d.time)}\n\nSUGGESTIONS:\n${(d.suggestions || []).map(s => "• " + esc(s)).join("\n")}\n\nISSUES: ${(d.issues || []).join(", ") || "none"}`);
+      return mcuDrawer("TACTICAL BRIEFING", `${plain(d.salutation)}\n${plain(d.time)}\n\nSUGGESTIONS:\n${(d.suggestions || []).map(s => "• " + plain(s)).join("\n")}\n\nISSUES: ${(d.issues || []).join(", ") || "none"}`);
     }
     if (action === "draft") {
       const path = window.prompt("MCU Draft — document path:", "README.md");
@@ -691,15 +692,15 @@ async function mcuAction(action) {
       if (!instruction) return;
       const body = JSON.stringify({ path, instruction });
       const preview = await fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(r => r.json());
-      if (!preview.ok || !preview.review) return mcuDrawer("DRAFT PREVIEW", esc(preview.error || "Preview unavailable"));
-      mcuDrawer("DRAFT PREVIEW · " + esc(preview.path), preview.diff);
+      if (!preview.ok || !preview.review) return mcuDrawer("DRAFT PREVIEW", plain(preview.error || "Preview unavailable"));
+      mcuDrawer("DRAFT PREVIEW · " + plain(preview.path), preview.diff);
       if (!window.confirm("Apply this reviewed draft? A backup is saved first.")) return;
       const applied = await fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path, instruction, confirm: true }) }).then(r => r.json());
-      mcuDrawer("DRAFT APPLIED", applied.ok ? "Applied to " + esc(applied.path) + " (" + applied.bytes + " bytes)" : esc(applied.error));
+      mcuDrawer("DRAFT APPLIED", applied.ok ? "Applied to " + plain(applied.path) + " (" + applied.bytes + " bytes)" : plain(applied.error));
     }
   } catch (e) {
-    mcuDrawer("TACTICAL ERROR", esc(e.message));
+    mcuDrawer("TACTICAL ERROR", plain(e.message));
   } finally {
     if (pill) pill.textContent = "READY";
   }
@@ -755,13 +756,13 @@ async function refreshTacticalRails() {
     if (!$("#mcu-timeline")?.querySelector(".task")) {
       setBlock("mcu-timeline", (brief.suggestions || []).map((s, i) => `${String(i + 1).padStart(2, "0")}:00  ${s}`).join("\n") || "No items.");
     }
-    setBlock("mcu-voice-line", `${String(brief.salutation || "STANDBY")}\nWAKE: ${esc((st.voice || {}).wake_word || "jarvis")} · HEX ${esc(((st.voice || {}).stt || {}).state || "—")}\nHOLD SPACE TO TALK · ESC TO STOP`);
+    setBlock("mcu-voice-line", `${String(brief.salutation || "STANDBY")}\nWAKE: ${plain((st.voice || {}).wake_word || "jarvis")} · HEX ${plain(((st.voice || {}).stt || {}).state || "—")}\nHOLD SPACE TO TALK · ESC TO STOP`);
     setBlock("mcu-signal", (brief.suggestions || []).map(s => "› " + s).join("\n") || "No signals.");
     setBlock("mcu-telemetry", Object.entries(svc).map(([k, v]) => `● ${k.toUpperCase()} ${String(v.state || "—").toUpperCase()}`).join("\n"));
     const pinned = (mem.entries || []).filter(e => e.pinned).slice(0, 5);
-    setBlock("mcu-goals", pinned.length ? pinned.map(e => `● ${esc(e.key)}: ${esc(String(e.value).slice(0, 90))}`).join("\n") : "No pinned goals. Say 'remember …'.");
+    setBlock("mcu-goals", pinned.length ? pinned.map(e => `● ${plain(e.key)}: ${plain(String(e.value).slice(0, 90))}`).join("\n") : "No pinned goals. Say 'remember …'.");
     const trace = (st.orb || {}).history || [];
-    setBlock("mcu-signal", `CYBER ${cyber.clean ? "CLEAN" : "FINDINGS"} · ${cyber.scanned_files || 0} FILES · ORB ${String((st.orb || {}).state || "idle").toUpperCase()}${trace.length ? " · " + esc(String(trace[trace.length - 1].detail || "").slice(0, 60)) : ""}`);
+    setBlock("mcu-signal", `CYBER ${cyber.clean ? "CLEAN" : "FINDINGS"} · ${cyber.scanned_files || 0} FILES · ORB ${String((st.orb || {}).state || "idle").toUpperCase()}${trace.length ? " · " + plain(String(trace[trace.length - 1].detail || "").slice(0, 60)) : ""}`);
   } catch (_) {}
 }
 refreshTacticalRails();
@@ -809,7 +810,7 @@ refreshApprovalCard();
 async function refreshAuditTrail() {
   try {
     const d = await fetch("/api/audit?limit=8", { cache: "no-store" }).then(r => r.json());
-    const lines = (d.entries || []).map(e => `${esc(e.tier)} ${esc(e.action)} → ${esc(e.outcome)}`);
+    const lines = (d.entries || []).map(e => `${plain(e.tier)} ${plain(e.action)} → ${plain(e.outcome)}`);
     setBlock("mcu-log", lines.join("\n") || "Awaiting events…");
   } catch (_) {}
 }

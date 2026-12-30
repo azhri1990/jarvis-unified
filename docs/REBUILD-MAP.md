@@ -39,7 +39,7 @@ The script is idempotent and performs:
 | Iron Man | HUD visual language (`ui/hud.css`) | no separate codebase |
 | Thinking Orbs | `@yogesharc/thinking-orbs` + `/ui/vendor/orb-core.js` | single state adapter in server `/api/state` |
 | Termux env | `runtime/termux/env.sh` | source from Termux `.bashrc`; no duplicate secrets |
-| Phone control | iCode agentd `:33025` + MCP `:33609` | Termux:API only for Termux-local hooks |
+| Phone control | iCode agentd (`--port 0`, ephemeral) + MCP `:33609` | Termux:API only for Termux-local hooks |
 | JARVIS reference repos | read-only on `/storage/emulated/0/Download/GitNomad` | not copied into the stack |
 | OmniRoute source snapshots | read-only v3.8.50/v3.8.51 under `/storage/emulated/0/Download` | nested duplicate v3.8.50 clone is redundant; neither is the live gateway |
 | Research corpus | read-only `/storage/emulated/0/Documents/opencode-catalog` | historical notes only; secret-bearing `research/openclaude.md` never copied/echoed |

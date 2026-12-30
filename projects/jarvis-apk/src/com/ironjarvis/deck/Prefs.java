@@ -45,7 +45,14 @@ public final class Prefs {
         String s = raw.trim();
         if (s.length() == 0) return DEFAULT_URL;
         if (!s.startsWith("http://") && !s.startsWith("https://")) {
+            if (s.contains("://")) return DEFAULT_URL; // reject javascript:, file:, etc.
             s = "http://" + s;
+        }
+        try {
+            String host = android.net.Uri.parse(s).getHost();
+            if (host == null || host.length() == 0) return DEFAULT_URL;
+        } catch (Exception e) {
+            return DEFAULT_URL;
         }
         while (s.endsWith("/") && s.length() > s.indexOf("://") + 3) {
             s = s.substring(0, s.length() - 1);
