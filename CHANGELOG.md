@@ -290,8 +290,8 @@
   device report) and Buildonaut's Brahma Evo ("This AI Can Edit Its Own Code and Evolve"):
   re-implemented only the safe, clean-room ideas — no frame generation, no system overlay,
   no Wireless Debugging/Shizuku activation, no force-stop of other apps, no self-modifying code.
-- APK v1.3.0 (versionCode 4, ~97 KB, built and `apksigner verify` clean; install confirmation
-  was declined by the user so v1.2.0 remains active until approved):
+- APK v1.3.0 (versionCode 4, ~97 KB, built, `apksigner verify` clean, installed and
+  launched after approval; live `/api/status` and `/api/health` polling verified):
   - `DeviceReport.java`: honest display Hz, measured orb FPS, CPU % from `/proc/stat` deltas,
     RAM, battery %, temperature, heap, and per-feature `Guaranteed/Supported/Blocked` verdicts.
   - In-app Focus mode: Edge Beacon + Command Dock (Speak, Self-heal, Reconnect, Metrics, Exit),

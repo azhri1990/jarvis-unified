@@ -2,8 +2,8 @@
 
 ## Android client (`projects/jarvis-apk`)
 
-`com.ironjarvis.deck` (v1.3.0 built & signed; v1.2.0 remains installed pending user approval
-of the v1.3.0 install prompt) is the canonical rebuilt APK: native Deck/Chat/Voice/System
+`com.ironjarvis.deck` (v1.3.0, versionCode 4, installed & verified) is the canonical
+rebuilt APK: native Deck/Chat/Voice/System
 tabs plus a lazily-created, persistent WebView HUD tab. `JarvisFsm` is the single
 deterministic event-driven MCU core (legal transitions, watchdog, bounded trace, telemetry);
 `McuHudView` renders the Mark VII / Mark LV arc-reactor HUD with real audio-level spectrum
