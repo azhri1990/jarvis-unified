@@ -540,6 +540,9 @@ def voice_payload() -> dict:
 
 
 def load_agent_text(agent: str) -> str:
+    # Unified core: jarvis.md is canonical; ultron.md is a symlink alias to it.
+    if str(agent).lower() in ("ultron", "unified"):
+        agent = "jarvis"
     meta = CONFIG.get("agents", {}).get(agent)
     if not meta:
         return ""
@@ -552,6 +555,17 @@ def load_agent_text(agent: str) -> str:
         if len(parts) >= 3:
             return parts[2].strip()
     return raw.strip()
+
+
+def register_hint(agent: str, mode: str) -> str:
+    """Unified core register selector: JARVIS (composed) vs ULTRON (tactical)."""
+    tactical = "[ULTRON TACTICAL REGISTER · cold, terse, evidence-first; finding + proof + exact fix; no banter]"
+    hints = []
+    if str(agent).lower() == "ultron":
+        hints.append(tactical)
+    if str(mode).lower() == "tactical":
+        hints.append(tactical)
+    return ("\n".join(dict.fromkeys(hints)) + "\n") if hints else ""
 
 
 def gateway_key() -> str:
@@ -694,11 +708,12 @@ def offline_reply(agent: str, message: str, err: str) -> str:
     rows = []
     for name, s in svc.items():
         rows.append(f"- {name}: {s.get('state')}")
-    who = "JARVIS" if agent == "jarvis" else "ULTRON"
-    quip = ("I'm afraid the model gateway is indisposed at the moment, sir."
-            if who == "JARVIS" else "Gateway unresponsive. Recalculating autonomy options.")
+    who = "J.A.R.V.I.S. // ULTRON"
+    tactical = str(agent).lower() == "ultron"
+    quip = ("Gateway unresponsive. Evidence below; no action taken."
+            if tactical else "I'm afraid the model gateway is indisposed at the moment, sir.")
     return (
-        f"{quip}\n{who} local HUD is online, but the model gateway did not answer ({err}).\n"
+        f"{quip}\n{who} unified core online; model gateway did not answer ({err}).\n"
         "Your message was received and not lost:\n"
         f"> {message[:400]}\n\n"
         "Stack status:\n" + "\n".join(rows) + "\n\n"
@@ -964,6 +979,12 @@ SAFETY_POLICY = {
     "audio_retention": False,
     "human_in_the_loop": True,
     "ultron_role": "defensive security, red-team, monitoring and authorized repair (docs/ULTRON-RESEARCH.md)",
+    "unified_core": True,
+    "identity": "J.A.R.V.I.S. // ULTRON Unified Core (agents/jarvis.md; ultron.md is a symlink)",
+    "registers": {
+        "jarvis": "calm, precise, composed British register with dry wit",
+        "ultron": "cold, terse, evidence-first tactical register; no banter",
+    },
     "risk_tiers": {
         "T0_observe": "local read-only probes, automatic and logged",
         "T1_reversible": "memory/skill/UI changes, automatic with backup",
@@ -1479,6 +1500,7 @@ class Handler(BaseHTTPRequestHandler):
                 svc = probe_services()
                 send_json(self, 200, {
                     "ok": True, "name": SERVER_NAME, "version": SERVER_VERSION,
+                    "identity": "J.A.R.V.I.S. // ULTRON Unified Core",
                     "theme": "MCU · Mark VII / Mark LV",
                     "canonical_owners": {
                         "V3Code-inspired": {
@@ -1870,8 +1892,12 @@ class Handler(BaseHTTPRequestHandler):
                     "debug": "State a hypothesis, the evidence needed, the smallest fix, and how to verify it.",
                     "review": "Audit for correctness, safety, and regressions; cite exact files or lines when known.",
                     "analyze": "Give a short structured analysis with facts, risks, and recommended next step.",
+                    "tactical": "Evidence-first security posture: finding, proof, exact fix; no banter.",
                 }
-                if mode in MODE_HINTS:
+                hint = register_hint(agent, mode)
+                if hint:
+                    message = hint + message
+                if mode in MODE_HINTS and mode != "tactical":
                     message = f"[{mode.upper()} MODE · {MODE_HINTS[mode]}]\n{message}"
                 set_orb_state("working", f"{agent} is processing the request", source="chat")
                 svc = probe_services()
@@ -1919,8 +1945,12 @@ class Handler(BaseHTTPRequestHandler):
                     "debug": "State a hypothesis, the evidence needed, the smallest fix, and how to verify it.",
                     "review": "Audit for correctness, safety, and regressions; cite exact files or lines when known.",
                     "analyze": "Give a short structured analysis with facts, risks, and recommended next step.",
+                    "tactical": "Evidence-first security posture: finding, proof, exact fix; no banter.",
                 }
-                if mode in MODE_HINTS:
+                hint = register_hint(agent, mode)
+                if hint:
+                    message = hint + message
+                if mode in MODE_HINTS and mode != "tactical":
                     message = f"[{mode.upper()} MODE · {MODE_HINTS[mode]}]\n{message}"
                 if not message:
                     return send_json(self, 400, {"ok": False, "error": "message is required"})

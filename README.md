@@ -8,6 +8,9 @@ project installed in iCode.
 - **HUD / API server:** `http://127.0.0.1:8099` (matches the JARVIS Android APK's default)
 - **Launcher:** `iron-jarvis` → `/usr/local/bin/iron-jarvis`
 - **Model gateway:** OmniRoute `http://127.0.0.1:20128` (single canonical provider)
+- **Unified identity:** `J.A.R.V.I.S. // ULTRON` — one canonical core (`agents/jarvis.md`;
+  `agents/ultron.md` is a symlink alias) with composed JARVIS and tactical ULTRON registers,
+  selected via `mode: tactical` or `agent: ultron` (research: `docs/ULTRON-RESEARCH.md`).
 - **Agent runtime:** larpcode `serve` (canonical; live port discovered via `/proc`, configured fallback `:33429`) + OpenCode CLI/server (`serve`, discovered dynamically, fallback `:39715`)
 - **Phone / MCP plane:** iCode agentd (`--port 0`, ephemeral), iCode MCP `:33609`
 - **Local STT:** Hex `3.9.1` (signed Linux ARM64 CLI) with `Parakeet Unified English`

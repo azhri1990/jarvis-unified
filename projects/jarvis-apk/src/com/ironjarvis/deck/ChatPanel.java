@@ -25,7 +25,6 @@ public final class ChatPanel {
         void onChatRefreshHistory();
     }
 
-    private static final String[] AGENTS = {"jarvis", "ultron"};
     private static final int MAX_BUBBLES = 80;
 
     private final Context ctx;
@@ -38,10 +37,11 @@ public final class ChatPanel {
     private final EditText input;
     private final Button sendBtn;
     private final Button stopBtn;
+    private Button modeBtn;
     private TextView streamBody;
     private TextView streamMeta;
     private String agent = "jarvis";
-    private static final String[] MODES = {"chat", "plan", "debug", "review", "analyze"};
+    private static final String[] MODES = {"chat", "plan", "debug", "review", "analyze", "tactical"};
     private int modeIdx = 0;
 
     public ChatPanel(Context ctx, Callback cb) {
@@ -53,13 +53,13 @@ public final class ChatPanel {
         root.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 10), UiKit.dp(ctx, 12), UiKit.dp(ctx, 10));
 
         LinearLayout top = UiKit.row(ctx);
-        TextView title = UiKit.tv(ctx, "JARVIS Chat", 18f, UiKit.col(ctx, R.color.cyan_soft));
+        TextView title = UiKit.tv(ctx, "J.A.R.V.I.S. // ULTRON", 15.5f, UiKit.col(ctx, R.color.cyan_soft));
         title.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        agentPill = UiKit.pill(ctx, "JARVIS", UiKit.col(ctx, R.color.panel_alt), UiKit.col(ctx, R.color.cyan));
-        agentPill.setTextSize(12f);
-        agentPill.setOnClickListener(v -> cycleAgent());
+        agentPill = UiKit.pill(ctx, "UNIFIED", UiKit.col(ctx, R.color.panel_alt), UiKit.col(ctx, R.color.cyan));
+        agentPill.setTextSize(10.5f);
+        agentPill.setOnClickListener(v -> cycleMode());
         top.addView(agentPill);
 
         Button histBtn = UiKit.btn(ctx, "Sync", UiKit.col(ctx, R.color.panel_alt), UiKit.col(ctx, R.color.cyan), UiKit.col(ctx, R.color.stroke));
@@ -70,14 +70,10 @@ public final class ChatPanel {
         histLp.setMargins(UiKit.dp(ctx, 8), 0, 0, 0);
         top.addView(histBtn, histLp);
 
-        Button modeBtn = UiKit.btn(ctx, "CHAT", UiKit.col(ctx, R.color.mcu_panel), UiKit.col(ctx, R.color.cyan), UiKit.col(ctx, R.color.mcu_edge));
+        modeBtn = UiKit.btn(ctx, "CHAT", UiKit.col(ctx, R.color.mcu_panel), UiKit.col(ctx, R.color.cyan), UiKit.col(ctx, R.color.mcu_edge));
         modeBtn.setMinimumHeight(UiKit.dp(ctx, 32));
         modeBtn.setTextSize(11f);
-        modeBtn.setOnClickListener(v -> {
-            modeIdx = (modeIdx + 1) % MODES.length;
-            modeBtn.setText(MODES[modeIdx].toUpperCase());
-            UiKit.toast(ctx, "Mode: " + MODES[modeIdx]);
-        });
+        modeBtn.setOnClickListener(v -> cycleMode());
         LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         modeLp.setMargins(UiKit.dp(ctx, 6), 0, 0, 0);
         top.addView(modeBtn, modeLp);
@@ -166,34 +162,31 @@ public final class ChatPanel {
     }
 
     public String getAgent() {
-        return agent;
+        return "jarvis"; // unified core; ULTRON is a tactical register, not a separate agent
     }
 
     public String getMode() {
         return MODES[modeIdx];
     }
 
-    public void setAgent(String next) {
-        if (next == null) return;
-        String n = next.toLowerCase();
-        for (String a : AGENTS) {
-            if (a.equals(n)) {
-                agent = a;
-                updateAgentPill();
-                return;
-            }
+    public void setAgent(String register) {
+        // Compatibility: "ultron" selects the tactical register of the unified core.
+        if ("ultron".equalsIgnoreCase(register)) {
+            modeIdx = MODES.length - 1;
+        } else {
+            modeIdx = 0;
         }
+        cycleMode();
     }
 
-    private void cycleAgent() {
-        setAgent("jarvis".equals(agent) ? "ultron" : "jarvis");
-        UiKit.toast(ctx, "Agent: " + agent.toUpperCase());
-    }
-
-    private void updateAgentPill() {
-        agentPill.setText(agent.toUpperCase());
-        int c = "ultron".equals(agent) ? UiKit.col(ctx, R.color.gold) : UiKit.col(ctx, R.color.cyan);
-        agentPill.setTextColor(c);
+    private void cycleMode() {
+        modeIdx = (modeIdx + 1) % MODES.length;
+        String mode = MODES[modeIdx];
+        modeBtn.setText(mode.toUpperCase());
+        boolean tactical = "tactical".equals(mode);
+        agentPill.setText(tactical ? "ULTRON" : "JARVIS");
+        agentPill.setTextColor(tactical ? UiKit.col(ctx, R.color.mcu_red) : UiKit.col(ctx, R.color.cyan));
+        UiKit.toast(ctx, tactical ? "ULTRON tactical register" : "JARVIS composed · " + mode);
     }
 
     public void focusInput() {

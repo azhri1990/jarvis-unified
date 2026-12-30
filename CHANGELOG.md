@@ -398,3 +398,15 @@
     live ports are discovered dynamically via `/proc` (`40089` / `42289`), configured
     `:33429`/`:39715` are fallbacks only.
 - APK v3.0.1 (versionCode 8), docs viewer includes `gap-analysis` + `ultron-research`.
+
+### J.A.R.V.I.S. // ULTRON Unified Core (v3.1.0, 2026-12-30)
+
+- Merged JARVIS and ULTRON into one canonical identity: `agents/jarvis.md` now defines
+  both registers (composed British JARVIS · cold evidence-first ULTRON);
+  `agents/ultron.md` is a symlink alias, and `config/stack.json` marks `alias_of: jarvis`.
+- `server.py`: `load_agent_text()` resolves aliases, `register_hint()` + `mode: tactical`
+  activate the ULTRON register in `/api/chat`, `/api/chat/stream`, and `/api/skills/run`;
+  `offline_reply()` and `/api/policy` / `/api/stack/map` report the unified core.
+- HUD and APK now show one unified core with a `TACTICAL` mode chip / cycle instead of
+  two separate agent buttons; existing `agent: ultron` calls remain compatible.
+- APK v3.1.0 (versionCode 9) built & signed; `docs/ULTRON-RESEARCH.md` records the merge.

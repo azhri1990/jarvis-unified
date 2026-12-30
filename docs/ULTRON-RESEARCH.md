@@ -49,7 +49,11 @@ companion. That contrast with JARVIS (calm British butler) is the core design va
 
 ## Our ULTRON role
 
-`agents/ultron.md` is the canonical definition: defensive security, red-team auditing,
-monitoring, drift detection, and explicitly authorized repair — using only read-only
-inspection plus `/api/approvals`-gated actions, never echoing secrets, never bypassing
-consent. JARVIS owns user interaction; ULTRON owns adversarial verification.
+`agents/ultron.md` is a **symlink to `agents/jarvis.md`** — one canonical profile defining
+**J.A.R.V.I.S. // ULTRON Unified Core** with two registers: composed British JARVIS for
+user interaction, cold evidence-first ULTRON for defensive security, red-team auditing,
+monitoring, drift detection, and explicitly authorized repair. `config/stack.json` marks
+`ultron` as `alias_of: jarvis`; `/api/chat` and `/api/chat/stream` accept `agent: ultron`
+or `mode: tactical` to activate the ULTRON register without spawning a second agent,
+server, or persona. All actions remain `/api/approvals`-gated, secret-safe, and
+consent-bound.

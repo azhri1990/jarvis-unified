@@ -97,13 +97,17 @@ $$(".agent-toggle").forEach((btn) => {
   });
 });
 
-function setAgent(agent) {
-  currentAgent = agent === "ultron" ? "ultron" : "jarvis";
-  $$(".agent-toggle").forEach((b) => b.classList.toggle("active", b.dataset.agent === currentAgent));
+function setAgent(register) {
+  // Unified J.A.R.V.I.S. // ULTRON core: "ultron" selects the tactical register.
+  currentAgent = "jarvis";
+  if (register === "ultron") mcuChatMode = "tactical";
+  else if (mcuChatMode === "tactical") mcuChatMode = "chat";
+  $$(".agent-toggle").forEach((b) => b.classList.toggle("active", b.dataset.agent === (mcuChatMode === "tactical" ? "ultron" : "jarvis")));
+  $$("#mcu-mode-chips [data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mcuChatMode));
   const pill = $("#chat-agent-pill");
-  if (pill) pill.textContent = currentAgent.toUpperCase();
+  if (pill) pill.textContent = mcuChatMode === "tactical" ? "UNIFIED // TACTICAL" : "J.A.R.V.I.S. // ULTRON";
   const input = $("#chat-input");
-  if (input) input.placeholder = `Message ${currentAgent.toUpperCase()}…`;
+  if (input) input.placeholder = "Message J.A.R.V.I.S. // ULTRON…";
 }
 
 let mcuState = "idle";

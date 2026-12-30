@@ -189,7 +189,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v3.0.1 · Streaming MCU · V3Code · iCode · Termux");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. // ULTRON Unified Core v3.1.0");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();

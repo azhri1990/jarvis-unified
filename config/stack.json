@@ -29,13 +29,19 @@
     "larpcode": {
       "url": "http://127.0.0.1:33429",
       "health_path": "/api/info",
-      "process_match": ["larpcode", "serve"],
+      "process_match": [
+        "larpcode",
+        "serve"
+      ],
       "role": "canonical-agent-server"
     },
     "opencode": {
       "url": "http://127.0.0.1:39715",
       "health_path": "/api/info",
-      "process_match": ["opencode", "serve"],
+      "process_match": [
+        "opencode",
+        "serve"
+      ],
       "role": "opencode-cli-server"
     }
   },
@@ -113,11 +119,12 @@
   "agents": {
     "jarvis": {
       "file": "/workspace/iron-jarvis/agents/jarvis.md",
-      "role": "primary-user-assistant"
+      "role": "unified-primary-and-security-core"
     },
     "ultron": {
       "file": "/workspace/iron-jarvis/agents/ultron.md",
-      "role": "security-and-autonomy-subagent"
+      "alias_of": "jarvis",
+      "role": "tactical-register-of-unified-core"
     }
   },
   "filesystem": {
