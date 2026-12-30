@@ -176,3 +176,5 @@
 - Cloned the top open-source alternative `walidboulanouar/freefall` (MIT, 47.5k stars,
   70 MB shallow) into `projects/freefall/`; macOS 14+ / Windows+Linux preview, not Android.
   Gitignored as an upstream checkout.
+- Cloned `Anil-matcha/open-skydive` (MIT, 5.1k stars, 11 MB shallow) into
+  `projects/open-skydive/`; macOS voice-and-screen agent, gitignored upstream checkout.
