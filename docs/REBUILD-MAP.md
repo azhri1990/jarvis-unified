@@ -44,7 +44,8 @@ The script is idempotent and performs:
 | OmniRoute source snapshots | read-only v3.8.50/v3.8.51 under `/storage/emulated/0/Download` | nested duplicate v3.8.50 clone is redundant; neither is the live gateway |
 | Research corpus | read-only `/storage/emulated/0/Documents/opencode-catalog` | historical notes only; secret-bearing `research/openclaude.md` never copied/echoed |
 | Android Control Plane | `/workspace/iron-jarvis/projects/android-control-plane` (imported from Termux) | shared-storage copy at `/storage/emulated/0/Download/android-control-plane` is an export; build caches/runtime state excluded |
-| Skydive / Joyride | GitHub `fundotinc/joyride` shallow clone at `projects/joyride` (MIT, `main`), official `v0.1.30` APK verified by SHA-256 | gitignored as a separate upstream checkout; installed on device as `inc.fun.joyride` v0.1.30 |
+| Skydive / Joyride | GitHub `fundotinc/joyride` shallow clone at `projects/joyride` (MIT, `main`), official `v0.1.30` APK verified by SHA-256 | gitignored as a separate upstream checkout; installed on device as `inc.fun.joyride` v0.1.30 (Skydive backend unavailable on account/region) |
+| Freefall (open Skydive alt) | GitHub `walidboulanouar/freefall` shallow clone at `projects/freefall` (MIT, 47.5k stars) | gitignored upstream checkout; macOS 14+ / Windows+Linux preview, not an Android app |
 | Termux shell helper | `runtime/termux/bashrc` + `runtime/termux/env.sh` | no stored secrets; original Termux rootfs remains unreadable from PRoot |
 | OpenCode CLI / larpcode CLI | `/root/.opencode/bin/opencode` v2.7.0, `/root/.larpcode/bin/larpcode` v1.1.1 | installed here; Termux `RUN_COMMAND` intents are not resolvable from iCode |
 

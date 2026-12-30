@@ -171,3 +171,8 @@
   `fundotinc/joyride` release `v0.1.30` (`SHA-256 2659b705…db4`), cloned the MIT source
   into `projects/joyride/` (4.8 MB shallow checkout), and downloaded the release APK
   there with matching checksum. `projects/joyride/` is gitignored as an upstream checkout.
+- Joyride **Start** reported “Skydive isn't available on your account” (ChatGPT Pro,
+  supported regions outside EU/Switzerland/UK); account/region gate, not an install fault.
+- Cloned the top open-source alternative `walidboulanouar/freefall` (MIT, 47.5k stars,
+  70 MB shallow) into `projects/freefall/`; macOS 14+ / Windows+Linux preview, not Android.
+  Gitignored as an upstream checkout.
