@@ -677,7 +677,7 @@ def fs_list(rel_or_abs: str):
 
 
 def doc_lookup(name: str):
-    allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture"}
+    allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture", "gap-analysis"}
     n = (name or "README").strip()
     if n.endswith(".md"):
         n = n[:-3]
@@ -689,6 +689,7 @@ def doc_lookup(name: str):
         "REBUILD-MAP": [ROOT / "docs" / "REBUILD-MAP.md"],
         "device-map": [ROOT / "docs" / "device-map.md"],
         "architecture": [ROOT / "docs" / "ARCHITECTURE.md"],
+        "gap-analysis": [ROOT / "docs" / "GAP-ANALYSIS.md"],
     }[n]
     for p in cands:
         if p.is_file():

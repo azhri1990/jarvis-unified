@@ -111,7 +111,10 @@ return the unified SPA; primary views live at `/`, `/chat.html`, `/voice.html`,
 | POST | `/api/voice/transcribe` | Transcribe raw audio bytes or JSON base64 audio with local Hex STT (`language`/`filename` params) |
 | GET/POST | `/api/selfheal/status`, `/api/selfheal/run`, `/api/selfheal/last` | Read-only service health checks |
 | GET | `/api/services` | Forced service probe |
-| GET | `/api/docs?name=README\|CHANGELOG\|REBUILD-MAP\|device-map\|architecture` | Docs text |
+| GET | `/api/docs?name=README\|CHANGELOG\|REBUILD-MAP\|device-map\|architecture\|gap-analysis` | Docs text |
+
+Full clean-room comparison against the MCU / V3Code / iCode / Termux ecosystem:
+[`docs/GAP-ANALYSIS.md`](docs/GAP-ANALYSIS.md) (also served at `/api/docs?name=gap-analysis`).
 | GET | `/api/skydive/status`, `/api/skydive/observe` | Android Skydive adapter status and read-only phone screen observation |
 | GET | `/api/fs/list?path=...` | Read-only file browser restricted to `/workspace/iron-jarvis` |
 
