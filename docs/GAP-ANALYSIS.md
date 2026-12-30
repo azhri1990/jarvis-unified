@@ -82,10 +82,24 @@ duplicate agents/DBs/credentials, local checksum-verified STT, secret guardrails
 clipboard never read, wake-audio metadata-only, deterministic offline fast-path,
 review-before-save Evo, and `doctor.py` end-to-end verification.
 
+## Status after v3.0.0 build (2026-12-30)
+
+Closed the top four high-impact gaps clean-room, without duplicating owners:
+
+| Former gap | Now live |
+| --- | --- |
+| Streaming replies + sentence TTS | `POST /api/chat/stream` (SSE `meta/delta/done/stopped`), HUD token-diff reader + `speechSynthesis`, APK `HttpApi.streamPost` |
+| STOP / barge-in | `POST /api/stop` cancel registry, HUD ■ STOP button, APK ■ STOP button, `JarvisNative.stopStream()` |
+| Approval cards + undo + audit | `/api/approvals`, `/api/approvals/respond`, `/api/undo` (file/memory/skill restore), `/api/audit` (500-line JSONL), HUD ALLOW/DENY card, APK dialogs |
+| Live event bus + Desk tasks/notes | `/api/events` (SSE tick), `/api/desk` + tasks/notes CRUD, HUD TIMELINE with live task add/toggle |
+
+Remaining gaps: **OmniRoute recovery** (host-side), V3Code Beast dual embeddings /
+Context Bridge / Turbo Draft compiler-validated code diffs / ACP host, 6+ HSL themes,
+cinematic boot, FFT audio visualizer, 3D residence/cameras, Termux boot autostart.
+
 ## Recommended next builds (safe, non-duplicative)
 
 1. **Recover OmniRoute on the Termux host** — biggest single capability unlock.
-2. **Streaming chat + `POST /api/stop` + STOP button** (SSE token stream, sentence TTS, barge-in).
-3. **Interactive approval cards + undo stack + action audit log** (T2/T3 ALLOW/DENY).
-4. **Live SSE event bus + Desk tasks/notes** (replace static rail polling).
-5. **Optional retrieval upgrade** (Tree-sitter chunking / lightweight lexical+RRF, no extra DB).
+2. **Optional retrieval upgrade** (Tree-sitter chunking / lightweight lexical+RRF, no extra DB).
+3. **HUD power-save + cinematic boot + FFT visualizer** (visual polish, zero new services).
+4. **Termux boot autostart + `termux-api` sensor bridge** (host-side, opt-in).

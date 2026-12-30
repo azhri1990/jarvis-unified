@@ -154,6 +154,9 @@
           <button class="mcu-btn" data-mcu="map" type="button">STACK MAP</button>
           <button class="mcu-btn" data-mcu="brief" type="button">BRIEFING</button>
           <button class="mcu-btn" data-mcu="draft" type="button">DRAFT</button>
+          <button class="mcu-btn" data-mcu="undo" type="button">UNDO</button>
+          <button class="mcu-btn" data-mcu="audit" type="button">AUDIT</button>
+          <button class="mcu-btn" data-mcu="tasks" type="button">TASKS</button>
         </div>
       </div>
     </div>
@@ -166,6 +169,15 @@
     <a href="/selfhealstatus.html" data-view="selfheal"><span>System</span></a>
     <a href="/docs.html" data-view="docs"><span>Docs</span></a>
   </nav>
+
+  <div class="mcu-approval" id="mcu-approval" hidden>
+    <div class="mcu-approval-head">● APPROVAL REQUIRED <span id="mcu-approval-tier">T2</span></div>
+    <div id="mcu-approval-detail">—</div>
+    <div class="mcu-approval-actions">
+      <button class="mcu-btn" id="mcu-approval-allow" type="button">ALLOW</button>
+      <button class="mcu-btn" id="mcu-approval-deny" type="button">DENY</button>
+    </div>
+  </div>
 
   <div class="mcu-drawer" id="mcu-drawer" hidden>
     <div class="panel mcu-drawer-panel">
@@ -189,6 +201,7 @@
       </div>
       <form class="chat-form" id="chat-form">
         <input id="chat-input" type="text" autocomplete="off" placeholder="Message JARVIS…" aria-label="Message">
+        <button type="button" id="chat-stop" class="mcu-btn stop" hidden>■ STOP</button>
         <button type="submit" id="chat-send">SEND</button>
       </form>
     </div>

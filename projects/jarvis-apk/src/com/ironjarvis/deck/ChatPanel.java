@@ -20,6 +20,7 @@ import org.json.JSONObject;
 public final class ChatPanel {
     public interface Callback {
         void onChatSend(String agent, String text);
+        void onChatStop();
         void onChatMic();
         void onChatRefreshHistory();
     }
@@ -36,7 +37,12 @@ public final class ChatPanel {
     private final ScrollView scroll;
     private final EditText input;
     private final Button sendBtn;
+    private final Button stopBtn;
+    private TextView streamBody;
+    private TextView streamMeta;
     private String agent = "jarvis";
+    private static final String[] MODES = {"chat", "plan", "debug", "review", "analyze"};
+    private int modeIdx = 0;
 
     public ChatPanel(Context ctx, Callback cb) {
         this.ctx = ctx;
@@ -63,6 +69,18 @@ public final class ChatPanel {
         LinearLayout.LayoutParams histLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         histLp.setMargins(UiKit.dp(ctx, 8), 0, 0, 0);
         top.addView(histBtn, histLp);
+
+        Button modeBtn = UiKit.btn(ctx, "CHAT", UiKit.col(ctx, R.color.mcu_panel), UiKit.col(ctx, R.color.cyan), UiKit.col(ctx, R.color.mcu_edge));
+        modeBtn.setMinimumHeight(UiKit.dp(ctx, 32));
+        modeBtn.setTextSize(11f);
+        modeBtn.setOnClickListener(v -> {
+            modeIdx = (modeIdx + 1) % MODES.length;
+            modeBtn.setText(MODES[modeIdx].toUpperCase());
+            UiKit.toast(ctx, "Mode: " + MODES[modeIdx]);
+        });
+        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        modeLp.setMargins(UiKit.dp(ctx, 6), 0, 0, 0);
+        top.addView(modeBtn, modeLp);
         root.addView(top);
 
         HorizontalScrollView chipsScroll = new HorizontalScrollView(ctx);
@@ -122,15 +140,22 @@ public final class ChatPanel {
         Button micBtn = UiKit.btn(ctx, "Mic", UiKit.col(ctx, R.color.panel_alt), UiKit.col(ctx, R.color.cyan), UiKit.col(ctx, R.color.stroke));
         micBtn.setOnClickListener(v -> cb.onChatMic());
 
+        stopBtn = UiKit.btn(ctx, "■ STOP", android.graphics.Color.rgb(60, 12, 22), UiKit.col(ctx, R.color.err), UiKit.col(ctx, R.color.err));
+        stopBtn.setVisibility(View.GONE);
+        stopBtn.setOnClickListener(v -> cb.onChatStop());
+
         sendBtn = UiKit.btn(ctx, "Send", android.graphics.Color.rgb(0, 50, 61), UiKit.col(ctx, R.color.cyan_soft), UiKit.col(ctx, R.color.cyan));
         sendBtn.setOnClickListener(v -> sendCurrent());
 
         LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         inputRow.addView(input, inLp);
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 62), UiKit.dp(ctx, 46));
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 56), UiKit.dp(ctx, 46));
         btnLp.setMargins(UiKit.dp(ctx, 6), 0, 0, 0);
         inputRow.addView(micBtn, btnLp);
-        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 70), UiKit.dp(ctx, 46));
+        LinearLayout.LayoutParams stopLp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 64), UiKit.dp(ctx, 46));
+        stopLp.setMargins(UiKit.dp(ctx, 6), 0, 0, 0);
+        inputRow.addView(stopBtn, stopLp);
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 64), UiKit.dp(ctx, 46));
         sendLp.setMargins(UiKit.dp(ctx, 6), 0, 0, 0);
         inputRow.addView(sendBtn, sendLp);
         root.addView(inputRow, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0, ctx));
@@ -142,6 +167,10 @@ public final class ChatPanel {
 
     public String getAgent() {
         return agent;
+    }
+
+    public String getMode() {
+        return MODES[modeIdx];
     }
 
     public void setAgent(String next) {
@@ -190,11 +219,44 @@ public final class ChatPanel {
     public void setSending(boolean sending, String label) {
         sendBtn.setEnabled(!sending);
         sendBtn.setAlpha(sending ? 0.55f : 1f);
+        stopBtn.setVisibility(sending ? View.VISIBLE : View.GONE);
         statusLine.setText(sending ? label : "Loopback bridge ready · Hex + OmniRoute");
         statusLine.setTextColor(sending ? UiKit.col(ctx, R.color.gold) : UiKit.col(ctx, R.color.muted));
     }
 
     public void appendMessage(String role, String content, String meta) {
+        bubble(role, content, meta);
+    }
+
+    private final StringBuilder streamAcc = new StringBuilder();
+
+    public void beginStream() {
+        streamAcc.setLength(0);
+        LinearLayout wrap = bubble("assistant", "", "STREAMING…");
+        streamBody = (TextView) wrap.getChildAt(0);
+        streamMeta = (TextView) wrap.getChildAt(1);
+    }
+
+    public void appendStreamDelta(String delta) {
+        if (delta == null || delta.length() == 0) return;
+        streamAcc.append(delta);
+        if (streamBody != null) {
+            streamBody.setText(streamAcc.toString());
+            scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        }
+    }
+
+    public String finishStream(String meta, boolean stopped) {
+        if (streamBody != null) {
+            streamBody.setText(MarkdownLite.render(streamAcc.toString(),
+                UiKit.col(ctx, R.color.text), UiKit.col(ctx, R.color.cyan_soft)));
+        }
+        if (stopped) streamAcc.append(" [STOPPED]");
+        if (streamMeta != null) streamMeta.setText(meta);
+        return streamAcc.toString();
+    }
+
+    private LinearLayout bubble(String role, String content, String meta) {
         LinearLayout wrap = UiKit.col(ctx);
         boolean isUser = "user".equals(role);
         wrap.setGravity(isUser ? Gravity.END : Gravity.START);
@@ -233,6 +295,7 @@ public final class ChatPanel {
             messages.removeViewAt(0);
         }
         scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        return wrap;
     }
 
     public void loadHistory(JSONArray arr) {

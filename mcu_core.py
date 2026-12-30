@@ -192,7 +192,7 @@ def cyber_scan(root: Path) -> dict:
 
 
 def draft_preview(root: Path, rel: str, instruction: str, confirm: bool = False,
-                  backup_dir: Path | None = None) -> tuple[int, dict]:
+                  backup_dir: Path | None = None, on_applied=None) -> tuple[int, dict]:
     p = (rel or "").strip().lstrip("/")
     ins = (instruction or "").strip()[:400]
     if not p or not any(p == a or p.startswith(a) for a in DRAFT_ALLOW) or not p.endswith(".md"):
@@ -218,11 +218,15 @@ def draft_preview(root: Path, rel: str, instruction: str, confirm: bool = False,
         if not confirm:
             return 200, {"ok": True, "review": True, "path": p, "applied": False,
                          "diff": diff[:6000], "hint": "call again with confirm=true to apply"}
+        backup_file = None
         if backup_dir is not None:
             backup_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(target, backup_dir / Path(p).name)
+            backup_file = backup_dir / Path(p).name
+            shutil.copy2(target, backup_file)
         target.write_text(updated, encoding="utf-8")
         build_index(root, force=True)
+        if on_applied is not None:
+            on_applied(p, str(backup_file) if backup_file else "")
         return 200, {"ok": True, "review": False, "path": p, "applied": True, "bytes": len(updated)}
     except Exception as e:
         return 500, {"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}

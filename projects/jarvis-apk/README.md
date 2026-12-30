@@ -7,9 +7,9 @@ key, so both apps can coexist during migration.
 
 - **Label:** JARVIS Deck
 - **Package:** `com.ironjarvis.deck`
-- **Version:** 2.1.0 (versionCode 6)
+- **Version:** 3.0.0 (versionCode 7)
 - **Min / target SDK:** 26 / 34
-- **Size:** ~101 KB
+- **Size:** ~105 KB
 - **Dependencies:** pure Android framework Java (no AndroidX, no Gradle, no native `.so`)
 
 ## MCU core + Mark VII / Mark LV cinematic HUD (v1.1.0)

@@ -249,10 +249,17 @@ function addMessage(role, text, meta, extraClass = "") {
   if (empty) empty.remove();
   const div = document.createElement("div");
   div.className = `msg ${role} ${extraClass}`.trim();
-  div.innerHTML = `${esc(text)}${meta ? `<span class="msg-meta">${esc(meta)}</span>` : ""}`;
+  div.innerHTML = `<span class="msg-body">${simpleMd(text)}</span>${meta ? `<span class="msg-meta">${esc(meta)}</span>` : ""}`;
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
   return div;
+}
+
+function simpleMd(s) {
+  return esc(String(s || ""))
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\n/g, "<br>");
 }
 
 async function loadChatHistory() {
@@ -273,29 +280,94 @@ async function loadChatHistory() {
   } catch (err) { /* ignore */ }
 }
 
+let activeRunId = "";
+
+function speakSentence(text) {
+  try {
+    if (!("speechSynthesis" in window) || !localStorage.getItem("jarvis_hud_tts", "1")) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-GB"; u.rate = 0.98; u.pitch = 0.92;
+    speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
 async function sendChat(message) {
   if (!message.trim() || activeReplying) return;
   activeReplying = true;
-  const btn = $("#chat-send");
+  const btn = $("#chat-send"), stopBtn = $("#chat-stop");
   if (btn) btn.disabled = true;
+  if (stopBtn) stopBtn.hidden = false;
   addMessage("user", message, `YOU · ${new Date().toLocaleTimeString()}`);
+  const bubble = addMessage("assistant", "", "STREAMING…", `${currentAgent === "ultron" ? "ultron" : ""}`);
+  const bodyEl = bubble?.querySelector(".msg-body") || bubble;
+  let acc = "", spokenTo = 0;
   try {
-    const r = await fetch("/api/chat", {
+    const r = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, agent: currentAgent, mode: mcuChatMode }),
     });
-    const data = await r.json();
-    const meta = `${String(data.agent || currentAgent).toUpperCase()} · ${data.source || "server"}${data.model ? " · " + data.model : ""}${data.latency_ms != null ? " · " + data.latency_ms + "ms" : ""}`;
-    addMessage("assistant", data.reply || data.error || "No response", meta, `${currentAgent === "ultron" ? "ultron" : ""} ${data.degraded ? "degraded" : ""}`);
+    if (!r.ok || !r.body) throw new Error("stream unavailable");
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    const handle = (event, data) => {
+      if (event === "meta") {
+        activeRunId = data.run_id || "";
+      } else if (event === "delta") {
+        acc += String(data || "");
+        if (bodyEl) bodyEl.innerHTML = esc(acc) + '<span class="tok-fade">▌</span>';
+        const log = $("#chat-log"); if (log) log.scrollTop = log.scrollHeight;
+        const sentences = acc.match(/[^.!?\n]+[.!?\n]/g) || [];
+        if (sentences.length > spokenTo) {
+          speakSentence(sentences[spokenTo].trim());
+          spokenTo = sentences.length;
+        }
+      } else if (event === "done" || event === "stopped") {
+        if (bodyEl) bodyEl.innerHTML = simpleMd(acc || "Stopped, sir.");
+        if (bubble) {
+          const meta = bubble.querySelector(".msg-meta");
+          if (meta) meta.textContent = `${String(currentAgent).toUpperCase()} · ${data.source || "local"}${event === "stopped" ? " · STOPPED" : ""}`;
+        }
+        if (event === "done" && spokenTo === 0) speakSentence(acc.slice(0, 400));
+      }
+    };
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) !== -1) {
+        const block = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        let ev = "message", payload = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event: ")) ev = line.slice(7).trim();
+          else if (line.startsWith("data: ")) payload = line.slice(6);
+        }
+        if (!payload) continue;
+        try { handle(ev, JSON.parse(payload)); } catch (_) {}
+      }
+    }
   } catch (err) {
-    addMessage("assistant", "HUD could not reach the local server: " + err.message, "ERROR", "degraded");
+    if (bodyEl) bodyEl.textContent = "HUD could not reach the local server: " + err.message;
   } finally {
     activeReplying = false;
+    activeRunId = "";
     if (btn) btn.disabled = false;
+    if (stopBtn) stopBtn.hidden = true;
     refreshStatus();
   }
 }
+
+stopBtnHandlerAttached ||= (() => {
+  $("#chat-stop")?.addEventListener("click", async () => {
+    try { await fetch("/api/stop", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(activeRunId ? { run_id: activeRunId } : {}) }); } catch (_) {}
+    try { speechSynthesis.cancel(); } catch (_) {}
+  });
+  return true;
+})();
 
 $("#chat-form")?.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -563,6 +635,26 @@ async function mcuAction(action) {
         ? "Focus ON · minimal polling · zero orb animation inside the native app.\nUse the APK Edge Beacon for the Command Dock."
         : "Focus OFF · full telemetry active.");
     }
+    if (action === "undo") {
+      const d = await fetch("/api/undo", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json());
+      return mcuDrawer("UNDO", d.ok ? "Restored last reversible action: " + esc(d.undone) : esc(d.error || "Undo stack empty"));
+    }
+    if (action === "audit") {
+      const d = await fetch("/api/audit?limit=50", { cache: "no-store" }).then(r => r.json());
+      const lines = (d.entries || []).map(e => `${esc(e.at)}  ${esc(e.tier)}  ${esc(e.action)}  ${esc(e.detail)} → ${esc(e.outcome)}`);
+      return mcuDrawer("ACTION AUDIT TRAIL", lines.join("\n") || "No actions logged yet.");
+    }
+    if (action === "tasks" || action === "approvals") {
+      const [dk, ap] = await Promise.all([
+        fetch("/api/desk", { cache: "no-store" }).then(r => r.json()),
+        fetch("/api/approvals", { cache: "no-store" }).then(r => r.json()),
+      ]);
+      const tasks = (dk.tasks || []).map(t => `${t.done ? "[x]" : "[ ]"} ${esc(t.text)}`).join("\n");
+      const notes = (dk.notes || []).map(n => "• " + esc(n.text)).join("\n");
+      const appr = (ap.approvals || []).map(a => `${esc(a.id)} ${esc(a.tier)} ${esc(a.action)}: ${esc(a.detail)}`).join("\n");
+      return mcuDrawer("DESK · TASKS / NOTES / APPROVALS",
+        `TASKS\n${tasks || "  none"}\n\nNOTES\n${notes || "  none"}\n\nPENDING APPROVALS\n${appr || "  none"}`);
+    }
     if (action === "memories") {
       const d = await fetch("/api/memory", { cache: "no-store" }).then(r => r.json());
       const lines = (d.entries || []).map(m => `[${esc(m.tier || "working")}/${esc(m.category || "note")}] ${esc(m.key)}: ${esc(m.value)}`);
@@ -660,20 +752,16 @@ async function refreshTacticalRails() {
     const hero = $("#mcu-hero-metric");
     if (hero) hero.textContent = issues.length ? `ATTENTION · ${issues.join(" / ").toUpperCase()}` : "ALL SYSTEMS NOMINAL";
 
-    setBlock("mcu-timeline", (brief.suggestions || []).map((s, i) => `${String(i + 1).padStart(2, "0")}:00  ${s}`).join("\n") || "No items.");
+    if (!$("#mcu-timeline")?.querySelector(".task")) {
+      setBlock("mcu-timeline", (brief.suggestions || []).map((s, i) => `${String(i + 1).padStart(2, "0")}:00  ${s}`).join("\n") || "No items.");
+    }
     setBlock("mcu-voice-line", `${String(brief.salutation || "STANDBY")}\nWAKE: ${esc((st.voice || {}).wake_word || "jarvis")} · HEX ${esc(((st.voice || {}).stt || {}).state || "—")}\nHOLD SPACE TO TALK · ESC TO STOP`);
     setBlock("mcu-signal", (brief.suggestions || []).map(s => "› " + s).join("\n") || "No signals.");
     setBlock("mcu-telemetry", Object.entries(svc).map(([k, v]) => `● ${k.toUpperCase()} ${String(v.state || "—").toUpperCase()}`).join("\n"));
     const pinned = (mem.entries || []).filter(e => e.pinned).slice(0, 5);
     setBlock("mcu-goals", pinned.length ? pinned.map(e => `● ${esc(e.key)}: ${esc(String(e.value).slice(0, 90))}`).join("\n") : "No pinned goals. Say 'remember …'.");
     const trace = (st.orb || {}).history || [];
-    const recent = (chat.messages || []).slice(-4).map(m => `${m.role === "user" ? "YOU" : "JARVIS"}: ${esc(String(m.content).slice(0, 80))}`);
-    setBlock("mcu-log", [
-      `CYBER ${cyber.clean ? "CLEAN" : "FINDINGS"} · ${cyber.scanned_files || 0} FILES`,
-      `ORB ${String((st.orb || {}).state || "idle").toUpperCase()}`,
-      ...(trace.length ? [`TRACE ${esc(String(trace[trace.length - 1].detail || "").slice(0, 80))}`] : []),
-      ...recent,
-    ].join("\n"));
+    setBlock("mcu-signal", `CYBER ${cyber.clean ? "CLEAN" : "FINDINGS"} · ${cyber.scanned_files || 0} FILES · ORB ${String((st.orb || {}).state || "idle").toUpperCase()}${trace.length ? " · " + esc(String(trace[trace.length - 1].detail || "").slice(0, 60)) : ""}`);
   } catch (_) {}
 }
 refreshTacticalRails();
@@ -687,3 +775,82 @@ $$("#mcu-mode-chips [data-mode]").forEach(btn => btn.addEventListener("click", (
 function pillSet(text) { const p = $("#mcu-mode-pill"); if (p) p.textContent = text; }
 
 $$(".mcu-dock a").forEach(a => a.classList.toggle("active", a.dataset.view === (VIEW_ROUTES[location.pathname] || "hud")));
+
+// ── Live SSE event bus + approval cards + Desk tasks ───────────────────
+let activeApproval = null;
+async function refreshApprovalCard() {
+  try {
+    const d = await fetch("/api/approvals", { cache: "no-store" }).then(r => r.json());
+    activeApproval = (d.approvals || [])[0] || null;
+    const card = $("#mcu-approval");
+    if (!card) return;
+    card.hidden = !activeApproval;
+    if (activeApproval) {
+      const t = $("#mcu-approval-tier"), det = $("#mcu-approval-detail");
+      if (t) t.textContent = activeApproval.tier || "T2";
+      if (det) det.textContent = `${activeApproval.action}: ${activeApproval.detail}`;
+    }
+  } catch (_) {}
+}
+async function respondApproval(decision) {
+  if (!activeApproval) return;
+  try {
+    await fetch("/api/approvals/respond", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: activeApproval.id, decision }) });
+  } catch (_) {}
+  activeApproval = null;
+  const card = $("#mcu-approval"); if (card) card.hidden = true;
+  refreshAuditTrail();
+}
+$("#mcu-approval-allow")?.addEventListener("click", () => respondApproval("allow"));
+$("#mcu-approval-deny")?.addEventListener("click", () => respondApproval("deny"));
+refreshApprovalCard();
+
+async function refreshAuditTrail() {
+  try {
+    const d = await fetch("/api/audit?limit=8", { cache: "no-store" }).then(r => r.json());
+    const lines = (d.entries || []).map(e => `${esc(e.tier)} ${esc(e.action)} → ${esc(e.outcome)}`);
+    setBlock("mcu-log", lines.join("\n") || "Awaiting events…");
+  } catch (_) {}
+}
+refreshAuditTrail();
+
+async function refreshDeskTasks() {
+  try {
+    const d = await fetch("/api/desk", { cache: "no-store" }).then(r => r.json());
+    const tasks = (d.tasks || []).slice(-8);
+    const lines = tasks.map(t => `<div class="task ${t.done ? "done" : ""}"><a data-task="${esc(t.id)}">${t.done ? "[x]" : "[ ]"}</a> <span>${esc(t.text)}</span></div>`);
+    const el = $("#mcu-timeline");
+    if (el && tasks.length) {
+      el.innerHTML = lines.join("") + `<div style="margin-top:6px"><input id="desk-task-input" type="text" placeholder="+ Add task…" style="width:100%;font:inherit;background:rgba(6,18,32,.9);border:1px solid var(--line);color:var(--text);padding:4px 6px"></div>`;
+      el.querySelectorAll("[data-task]").forEach(a => a.addEventListener("click", async () => {
+        await fetch("/api/desk/tasks/toggle", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: a.dataset.task }) });
+        refreshDeskTasks();
+      }));
+      const inp = $("#desk-task-input");
+      inp?.addEventListener("keydown", async (e) => {
+        if (e.key !== "Enter" || !inp.value.trim()) return;
+        await fetch("/api/desk/tasks", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: inp.value.trim() }) });
+        refreshDeskTasks();
+      });
+    }
+  } catch (_) {}
+}
+refreshDeskTasks();
+
+if ("EventSource" in window) {
+  const es = new EventSource("/api/events");
+  es.addEventListener("tick", (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.approvals > 0 && !activeApproval) refreshApprovalCard();
+      if (d.audit && d.audit[0]) {
+        const a = d.audit[0];
+        setBlock("mcu-signal", `› ${a.action} [${a.tier}] → ${a.outcome}`);
+      }
+    } catch (_) {}
+  });
+  es.onerror = () => { /* browser auto-reconnects */ };
+}

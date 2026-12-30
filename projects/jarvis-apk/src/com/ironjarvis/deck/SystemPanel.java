@@ -43,7 +43,7 @@ public final class SystemPanel {
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         root.addView(title, bottomMargin(8));
 
-        versionLine = UiKit.tv(ctx, "JARVIS Deck v2.1.0 · MCU Particle Core · V3Code · iCode · Termux", 12.5f, UiKit.col(ctx, R.color.muted));
+        versionLine = UiKit.tv(ctx, "JARVIS Deck v3.0.0 · Streaming MCU Core · V3Code · iCode · Termux", 12.5f, UiKit.col(ctx, R.color.muted));
         root.addView(versionLine, bottomMargin(8));
 
         LinearLayout diagCard = card("Diagnostics");
@@ -105,6 +105,11 @@ public final class SystemPanel {
         addAction(evoRow, "Cyber scan", "cyber");
         addAction(evoRow, "Draft", "draft");
         root.addView(evoRow, bottomMargin(8));
+        LinearLayout govRow = UiKit.row(ctx);
+        addAction(govRow, "Tasks", "tasks");
+        addAction(govRow, "Approvals", "approvals");
+        addAction(govRow, "Undo", "undo");
+        root.addView(govRow, bottomMargin(8));
 
         LinearLayout srvCard = card("Saved servers");
         serversText = UiKit.mono(ctx, "[]", 11.5f, UiKit.col(ctx, R.color.text));

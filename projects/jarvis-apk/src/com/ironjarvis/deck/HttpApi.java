@@ -1,8 +1,10 @@
 package com.ironjarvis.deck;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -56,6 +58,58 @@ public final class HttpApi {
         String rel = pathAndQuery == null ? "" : pathAndQuery;
         if (rel.startsWith("/")) rel = rel.substring(1);
         return execute("DELETE", base + rel, null, null, null, timeoutMs, timeoutMs + 2000);
+    }
+
+    public interface StreamCallback {
+        void onEvent(String event, String data);
+    }
+
+    /** POST JSON and parse an SSE text/event-stream line by line. */
+    public static Result streamPost(String baseUrl, String pathAndQuery, String json,
+                                    StreamCallback cb, int connectMs, int readMs) {
+        String base = Prefs.normalizeUrl(baseUrl);
+        String rel = pathAndQuery == null ? "" : pathAndQuery;
+        if (rel.startsWith("/")) rel = rel.substring(1);
+        byte[] payload = (json == null ? "{}" : json).getBytes(StandardCharsets.UTF_8);
+        long t0 = System.currentTimeMillis();
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(base + rel).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(Math.max(1000, connectMs));
+            conn.setReadTimeout(Math.max(1000, readMs));
+            conn.setUseCaches(false);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Accept", "text/event-stream");
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Connection", "close");
+            conn.setFixedLengthStreamingMode(payload.length);
+            OutputStream os = conn.getOutputStream();
+            try { os.write(payload); os.flush(); } finally { try { os.close(); } catch (IOException ignored) {} }
+            int code = conn.getResponseCode();
+            InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            StringBuilder raw = new StringBuilder();
+            String event = "message";
+            BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("event: ")) {
+                    event = line.substring(7).trim();
+                } else if (line.startsWith("data: ")) {
+                    String data = line.substring(6);
+                    raw.append(data);
+                    if (cb != null) cb.onEvent(event, data);
+                } else if (line.length() == 0) {
+                    event = "message";
+                }
+            }
+            return new Result(code, raw.toString(), null, System.currentTimeMillis() - t0);
+        } catch (Exception e) {
+            return new Result(0, "", e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()),
+                System.currentTimeMillis() - t0);
+        } finally {
+            if (conn != null) { try { conn.disconnect(); } catch (Exception ignored) {} }
+        }
     }
 
     public static Result postJson(String baseUrl, String pathAndQuery, String json, int timeoutMs) {

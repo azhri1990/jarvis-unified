@@ -711,3 +711,27 @@ footer.footer { bottom: 62px; }
   padding: 10px 10px; text-align: left; font-size: 10px;
 }
 .mcu-shortcuts .mcu-btn small { font-family: var(--sans); font-size: 9px; letter-spacing: 0; color: var(--muted); }
+
+#chat-stop.mcu-btn { border-color: var(--red); color: var(--red); }
+#chat-stop.mcu-btn:hover { background: rgba(255,77,109,.14); box-shadow: 0 0 12px rgba(255,77,109,.3); }
+.chat-form { display: flex; gap: 6px; }
+.chat-form input { flex: 1; min-width: 0; }
+
+.mcu-approval {
+  position: fixed; left: 16px; bottom: 74px; z-index: 55;
+  width: min(360px, calc(100vw - 32px));
+  background: rgba(10, 22, 36, 0.96);
+  border: 1px solid var(--gold);
+  box-shadow: 0 0 28px rgba(245,185,66,.22);
+  padding: 12px 14px;
+  font-family: var(--mono); font-size: 11px;
+}
+.mcu-approval[hidden] { display: none; }
+.mcu-approval-head { color: var(--gold); letter-spacing: .14em; margin-bottom: 6px; }
+.mcu-approval-actions { display: flex; gap: 8px; margin-top: 10px; }
+.mcu-approval-actions .mcu-btn { flex: 1; }
+#mcu-approval-allow { border-color: var(--green); color: var(--green); }
+#mcu-approval-deny { border-color: var(--red); color: var(--red); }
+.mcu-block-body .task { display: flex; gap: 6px; align-items: baseline; }
+.mcu-block-body .task.done { opacity: .55; text-decoration: line-through; }
+.mcu-block-body .task a { cursor: pointer; }

@@ -150,8 +150,23 @@ def main() -> int:
             base + "/api/chat", data=b'{"message":"time"}',
             headers={"Content-Type": "application/json"}, method="POST"), timeout=3).read())
         ok &= check(fast.get("source") == "local-fastpath", "fast-path intent engine", "instant local replies")
+        audit = json.loads(urllib.request.urlopen(base + "/api/audit?limit=5", timeout=3).read())
+        appr = json.loads(urllib.request.urlopen(base + "/api/approvals", timeout=3).read())
+        desk = json.loads(urllib.request.urlopen(base + "/api/desk", timeout=3).read())
+        ok &= check(audit.get("ok") is True and appr.get("ok") is True and desk.get("ok") is True,
+                    "audit / approvals / desk endpoints",
+                    f"{audit.get('count', 0)} audit, {appr.get('count', 0)} pending, {len(desk.get('tasks', []))} tasks")
     except Exception as e:
         ok &= check(False, "V3Code/MCU core checks", str(e))
+    try:
+        req = urllib.request.Request(base + "/api/chat/stream", data=b'{"message":"time"}',
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=6) as r:
+            stream = r.read().decode("utf-8", "replace")
+        ok &= check("event: meta" in stream and ("event: done" in stream or "event: stopped" in stream),
+                    "streaming chat + STOP registry", "SSE meta/delta/done")
+    except Exception as e:
+        ok &= check(False, "streaming chat + STOP registry", str(e))
 
     # Local STT (Hex) ------------------------------------------------------
     stt = cfg.get("stt", {})

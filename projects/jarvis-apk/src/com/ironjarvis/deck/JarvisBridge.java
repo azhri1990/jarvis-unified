@@ -34,6 +34,12 @@ public final class JarvisBridge {
         String bridgeCyberScan();
         String bridgeGetStackMap();
         String bridgeGetBriefing();
+        void bridgeStopStream();
+        String bridgeUndoLast();
+        String bridgeGetAudit();
+        String bridgeGetApprovals();
+        String bridgeGetDesk();
+        String bridgeAddDeskTask(String text);
         void bridgeResetMcu();
         void bridgeSetMcuTheme(String theme);
         void bridgeShowMemory();
@@ -206,6 +212,41 @@ public final class JarvisBridge {
     @JavascriptInterface
     public String getBriefing() {
         try { return safeStr(host.bridgeGetBriefing(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public void stopStream() {
+        try { host.bridgeStopStream(); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String undoLast() {
+        try { return safeStr(host.bridgeUndoLast(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public String getAudit() {
+        try { return safeStr(host.bridgeGetAudit(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public String getApprovals() {
+        try { return safeStr(host.bridgeGetApprovals(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public String getDesk() {
+        try { return safeStr(host.bridgeGetDesk(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public String addDeskTask(String text) {
+        try { return safeStr(host.bridgeAddDeskTask(safeStr(text, "")), "{}"); }
         catch (Exception e) { return "{\"ok\":false}"; }
     }
 

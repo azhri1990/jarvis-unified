@@ -333,6 +333,11 @@ def health_payload(force: bool = False) -> dict:
             "context": "/api/context",
             "cyber": "/api/cyber/scan",
             "stack_map": "/api/stack/map",
+            "chat_stream": "/api/chat/stream",
+            "stop": "/api/stop",
+            "audit": "/api/audit",
+            "undo": "/api/undo",
+            "approvals": "/api/approvals",
         },
     }
 
@@ -608,6 +613,62 @@ def call_gateway(message: str, agent: str, timeout: float | None = None):
         return False, "", f"gateway HTTP {e.code}: {body[:240]}", {"status_code": e.code, "latency_ms": round((time.time() - t0) * 1000, 1)}
     except Exception as e:
         return False, "", f"gateway unreachable: {type(e).__name__}: {str(e)[:160]}", {"latency_ms": round((time.time() - t0) * 1000, 1)}
+
+
+ACTIVE_RUNS: dict[str, threading.Event] = {}
+RUN_LOCK = threading.Lock()
+
+
+def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
+                        on_delta, timeout: float | None = None) -> tuple[bool, str, str]:
+    """Stream gateway tokens if available; otherwise stream honest offline fallback."""
+    gw = CONFIG.get("gateway", {})
+    url = gw.get("base_url", "http://127.0.0.1:20128/v1").rstrip("/") + gw.get("chat_path", "/chat/completions")
+    model = gw.get("default_model", "auto/best-coding")
+    if timeout is None:
+        timeout = float(gw.get("timeout_seconds", 60))
+    system = load_agent_text(agent) or f"You are {agent}, part of the Iron JARVIS stack."
+    payload = {"model": model, "stream": True,
+               "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}]}
+    headers = {"Content-Type": "application/json", "User-Agent": f"{SERVER_NAME}/{SERVER_VERSION}"}
+    key = gateway_key()
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    full = []
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            for raw_line in r:
+                if cancel.is_set():
+                    return False, "".join(full), "stopped"
+                line = raw_line.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    obj = json.loads(data)
+                    delta = obj.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                except Exception:
+                    continue
+                if delta:
+                    full.append(delta)
+                    on_delta(delta)
+        return True, "".join(full), None
+    except Exception as e:
+        err = f"gateway unreachable: {type(e).__name__}: {str(e)[:120]}"
+        fallback = offline_reply(agent, message, err)
+        # Stream fallback sentence-by-sentence for consistent UX.
+        import re as _re
+        chunks = _re.split(r"(?<=[.!?\n])\s+", fallback)
+        for ch in chunks:
+            if cancel.is_set():
+                return False, "".join(full), "stopped"
+            full.append(ch + " ")
+            on_delta(ch + " ")
+            time.sleep(0.015)
+        return False, "".join(full).strip(), err
 
 
 def offline_reply(agent: str, message: str, err: str) -> str:
@@ -1003,6 +1064,104 @@ SPA_PAGES = {
 }
 
 
+# ---- Audit trail, undo stack & human-in-the-loop approvals ----
+
+AUDIT_FILE = STATE_DIR / "audit.jsonl"
+UNDO_FILE = STATE_DIR / "undo.json"
+APPROVALS_FILE = STATE_DIR / "approvals.json"
+DESK_FILE = STATE_DIR / "desk.json"
+APPROVAL_LOCK = threading.RLock()
+
+
+def audit_log(action: str, tier: str, detail: str, outcome: str) -> None:
+    try:
+        rec = {"at": now_iso(), "action": action, "tier": tier,
+               "detail": str(detail)[:240], "outcome": outcome}
+        with STORE_LOCK:
+            with AUDIT_FILE.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            lines = AUDIT_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+            if len(lines) > 500:
+                AUDIT_FILE.write_text("\n".join(lines[-500:]) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def audit_tail(limit: int = 50) -> list[dict]:
+    try:
+        lines = AUDIT_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+        out = []
+        for line in lines[-max(1, min(200, limit)):]:
+            try:
+                out.append(json.loads(line))
+            except Exception:
+                continue
+        return list(reversed(out))
+    except Exception:
+        return []
+
+
+def undo_push(entry: dict) -> None:
+    with STORE_LOCK:
+        items = _load_store(UNDO_FILE, "entries")[-49:]
+        items.append({**entry, "at": now_iso()})
+        _save_store(UNDO_FILE, "entries", items)
+
+
+def undo_pop() -> dict | None:
+    with STORE_LOCK:
+        items = _load_store(UNDO_FILE, "entries")
+        if not items:
+            return None
+        entry = items.pop()
+        _save_store(UNDO_FILE, "entries", items)
+        return entry
+
+
+def approvals_list() -> list[dict]:
+    with APPROVAL_LOCK:
+        items = _load_store(APPROVALS_FILE, "approvals")
+        now = time.time()
+        pending = [a for a in items if a.get("status") == "pending" and float(a.get("expires", 0)) > now]
+        if len(pending) != len(items):
+            _save_store(APPROVALS_FILE, "approvals", pending[-50:])
+        return pending[-50:]
+
+
+def approval_create(action: str, tier: str, detail: str, ttl: int = 300) -> dict:
+    with APPROVAL_LOCK:
+        items = approvals_list()
+        entry = {"id": f"apr-{int(time.time() * 1000)}", "action": action,
+                 "tier": tier, "detail": str(detail)[:300], "status": "pending",
+                 "expires": time.time() + ttl, "at": now_iso()}
+        items.append(entry)
+        _save_store(APPROVALS_FILE, "approvals", items[-50:])
+        audit_log(action, tier, detail, "pending-approval")
+        return entry
+
+
+def approval_respond(aid: str, decision: str) -> tuple[int, dict]:
+    if decision not in ("allow", "deny"):
+        return 400, {"ok": False, "error": "decision must be allow or deny"}
+    with APPROVAL_LOCK:
+        items = approvals_list()
+        for a in items:
+            if a.get("id") == aid:
+                a["status"] = "approved" if decision == "allow" else "denied"
+                a["responded_at"] = now_iso()
+                _save_store(APPROVALS_FILE, "approvals", items)
+                audit_log(a.get("action", "approval"), a.get("tier", "T2"),
+                          f"{aid} {decision}", "approved" if decision == "allow" else "denied")
+                return 200, {"ok": True, "approval": a}
+    return 404, {"ok": False, "error": "unknown or expired approval"}
+
+
+def send_sse(handler: BaseHTTPRequestHandler, event: str, data) -> None:
+    payload = json.dumps(data, ensure_ascii=False) if not isinstance(data, str) else data
+    handler.wfile.write(f"event: {event}\ndata: {payload}\n\n".encode("utf-8"))
+    handler.wfile.flush()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"{SERVER_NAME}/{SERVER_VERSION}"
     protocol_version = "HTTP/1.1"
@@ -1095,18 +1254,52 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/memory":
                 key = (qs.get("key") or [""])[0]
+                old = None
+                with STORE_LOCK:
+                    entries = _load_store(MEMORY_FILE, "entries")
+                    old = next((e for e in entries if e.get("key") == key), None)
                 ok = memory_remove(key) if key else False
+                if ok and old:
+                    undo_push({"kind": "memory-restore", "entry": old})
+                audit_log("memory-delete", "T1_reversible", key, "removed" if ok else "not-found")
                 with STORE_LOCK:
                     entries = _load_store(MEMORY_FILE, "entries")
                 send_json(self, 200 if ok else 404, {"ok": ok, "count": len(entries)})
                 return
             if path == "/api/skills":
                 name = (qs.get("name") or [""])[0]
+                with STORE_LOCK:
+                    skills = _load_store(SKILLS_FILE, "skills")
+                    old = next((s for s in skills if str(s.get("name", "")).lower() == name.lower()), None)
                 ok = skills_remove(name) if name else False
+                if ok and old:
+                    undo_push({"kind": "skill-restore", "entry": old})
+                audit_log("skill-delete", "T1_reversible", name, "removed" if ok else "not-found")
                 with STORE_LOCK:
                     skills = _load_store(SKILLS_FILE, "skills")
                 send_json(self, 200 if ok else 404, {"ok": ok, "count": len(skills)})
                 return
+            if path == "/api/desk/tasks":
+                tid = (qs.get("id") or [""])[0]
+                with STORE_LOCK:
+                    items = _load_store(DESK_FILE, "tasks")
+                    kept = [t for t in items if t.get("id") != tid]
+                ok = len(kept) != len(items)
+                if ok:
+                    with STORE_LOCK:
+                        _save_store(DESK_FILE, "tasks", kept)
+                audit_log("desk-task-delete", "T1_reversible", tid, "removed" if ok else "not-found")
+                return send_json(self, 200 if ok else 404, {"ok": ok})
+            if path == "/api/desk/notes":
+                nid = (qs.get("id") or [""])[0]
+                with STORE_LOCK:
+                    items = _load_store(DESK_FILE, "notes")
+                    kept = [n for n in items if n.get("id") != nid]
+                ok = len(kept) != len(items)
+                if ok:
+                    with STORE_LOCK:
+                        _save_store(DESK_FILE, "notes", kept)
+                return send_json(self, 200 if ok else 404, {"ok": ok})
             send_json(self, 404, {"ok": False, "error": "not found", "path": path})
         except Exception as e:
             send_json(self, 500, {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"})
@@ -1181,6 +1374,34 @@ class Handler(BaseHTTPRequestHandler):
                     "tone": "calm, precise, composed British register — honest diagnostics only",
                 })
                 return
+            if path == "/api/events":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                try:
+                    for _ in range(90):  # bounded 6-minute stream; client auto-reconnects
+                        with STORE_LOCK:
+                            tasks = _load_store(DESK_FILE, "tasks")
+                        send_sse(self, "tick", {
+                            "at": now_iso(),
+                            "orb": orb_payload(),
+                            "approvals": len(approvals_list()),
+                            "audit": audit_tail(1),
+                            "tasks_open": sum(1 for t in tasks if not t.get("done")),
+                        })
+                        time.sleep(4)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+            if path == "/api/desk":
+                with STORE_LOCK:
+                    tasks = _load_store(DESK_FILE, "tasks")
+                    notes = _load_store(DESK_FILE, "notes")
+                send_json(self, 200, {"ok": True, "tasks": tasks[-100:], "notes": notes[-100:]})
+                return
             if path == "/api/weather":
                 try:
                     lat = float((qs.get("lat") or [""])[0]) if qs.get("lat") else None
@@ -1211,6 +1432,24 @@ class Handler(BaseHTTPRequestHandler):
                     "stack": {k: v.get("state") for k, v in svc.items()},
                     "orb": orb_payload(),
                 })
+                return
+            if path == "/api/audit":
+                try:
+                    limit = max(1, min(200, int((qs.get("limit") or ["50"])[0])))
+                except ValueError:
+                    limit = 50
+                entries = audit_tail(limit)
+                send_json(self, 200, {"ok": True, "count": len(entries), "entries": entries})
+                return
+            if path == "/api/undo":
+                with STORE_LOCK:
+                    items = _load_store(UNDO_FILE, "entries")
+                send_json(self, 200, {"ok": True, "count": len(items), "entries": items[-50:]})
+                return
+            if path == "/api/approvals":
+                items = approvals_list()
+                send_json(self, 200, {"ok": True, "count": len(items), "approvals": items,
+                                      "policy": SAFETY_POLICY.get("risk_tiers")})
                 return
             if path == "/api/cyber/scan":
                 send_json(self, 200, mcu_core.cyber_scan(ROOT))
@@ -1638,17 +1877,187 @@ class Handler(BaseHTTPRequestHandler):
                 send_json(self, 200, resp)
                 return
 
+            if path == "/api/stop":
+                body = self._json_body()
+                rid = str(body.get("run_id", "")).strip()
+                with RUN_LOCK:
+                    targets = [rid] if rid and rid in ACTIVE_RUNS else list(ACTIVE_RUNS.keys())
+                    for k in targets:
+                        ACTIVE_RUNS[k].set()
+                return send_json(self, 200, {"ok": True, "stopped": len(targets), "run_ids": targets})
+
+            if path == "/api/chat/stream":
+                body = self._json_body()
+                message = str(body.get("message") or body.get("prompt") or body.get("text") or "").strip()
+                agent = str(body.get("agent") or "jarvis").strip().lower()
+                if agent not in CONFIG.get("agents", {}):
+                    agent = "jarvis"
+                mode = str(body.get("mode") or "chat").strip().lower()
+                MODE_HINTS = {
+                    "plan": "Respond with a concise numbered plan and the single first action.",
+                    "debug": "State a hypothesis, the evidence needed, the smallest fix, and how to verify it.",
+                    "review": "Audit for correctness, safety, and regressions; cite exact files or lines when known.",
+                    "analyze": "Give a short structured analysis with facts, risks, and recommended next step.",
+                }
+                if mode in MODE_HINTS:
+                    message = f"[{mode.upper()} MODE · {MODE_HINTS[mode]}]\n{message}"
+                if not message:
+                    return send_json(self, 400, {"ok": False, "error": "message is required"})
+                run_id = f"{int(time.time() * 1000)}-{os.getpid()}"
+                cancel = threading.Event()
+                with RUN_LOCK:
+                    ACTIVE_RUNS[run_id] = cancel
+                set_orb_state("working", f"{agent} streaming response", source="stream")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                try:
+                    send_sse(self, "meta", {"run_id": run_id, "agent": agent, "mode": mode})
+                    collected = []
+                    def on_delta(chunk: str):
+                        collected.append(chunk)
+                        try:
+                            send_sse(self, "delta", chunk)
+                        except Exception:
+                            cancel.set()
+                    svc = probe_services()
+                    gw_timeout = 3.0 if (svc.get("omniroute") or {}).get("state") != "ok" else None
+                    ok, reply, err = call_gateway_stream(message, agent, cancel, on_delta, timeout=gw_timeout)
+                    source = "omniroute" if ok else "local-hud"
+                    if cancel.is_set():
+                        set_orb_state("idle", "Response stopped by user", source="stream")
+                        send_sse(self, "stopped", {"run_id": run_id, "partial": "".join(collected)})
+                    else:
+                        if ok:
+                            set_orb_state("idle", "Response ready", source="stream")
+                        else:
+                            set_orb_state("waiting", "Gateway unreachable — waiting for OmniRoute", source="stream")
+                        send_sse(self, "done", {"run_id": run_id, "ok": ok, "source": source,
+                                                "reply": reply, "error": err})
+                    with CHAT_LOCK:
+                        CHAT_HISTORY.append({"role": "user", "content": message, "agent": agent, "at": time.time(), "source": "text"})
+                        CHAT_HISTORY.append({"role": "assistant", "content": reply, "agent": agent, "at": time.time(), "source": source})
+                        del CHAT_HISTORY[:-100]
+                except (BrokenPipeError, ConnectionResetError):
+                    cancel.set()
+                finally:
+                    with RUN_LOCK:
+                        ACTIVE_RUNS.pop(run_id, None)
+                return
+
             if path == "/api/index/rebuild":
                 send_json(self, 200, mcu_core.build_index(ROOT, force=True))
                 return
+
+            if path == "/api/desk/tasks":
+                body = self._json_body()
+                text = str(body.get("text", "")).strip()[:240]
+                if not text:
+                    return send_json(self, 400, {"ok": False, "error": "task text is required"})
+                with STORE_LOCK:
+                    items = _load_store(DESK_FILE, "tasks")[-99:]
+                    entry = {"id": f"t-{int(time.time()*1000)}", "text": text,
+                             "done": False, "due": str(body.get("due", ""))[:60], "at": now_iso()}
+                    items.append(entry)
+                    _save_store(DESK_FILE, "tasks", items)
+                audit_log("desk-task-add", "T1_reversible", text, "saved")
+                return send_json(self, 200, {"ok": True, "task": entry})
+            if path == "/api/desk/tasks/toggle":
+                body = self._json_body()
+                tid = str(body.get("id", ""))
+                with STORE_LOCK:
+                    items = _load_store(DESK_FILE, "tasks")
+                found = False
+                for t in items:
+                    if t.get("id") == tid:
+                        t["done"] = not bool(t.get("done"))
+                        found = True
+                        break
+                if found:
+                    with STORE_LOCK:
+                        _save_store(DESK_FILE, "tasks", items)
+                return send_json(self, 200 if found else 404, {"ok": found})
+            if path == "/api/desk/notes":
+                body = self._json_body()
+                text = str(body.get("text", "")).strip()[:2000]
+                if not text:
+                    return send_json(self, 400, {"ok": False, "error": "note text is required"})
+                with STORE_LOCK:
+                    items = _load_store(DESK_FILE, "notes")[-99:]
+                    entry = {"id": f"n-{int(time.time()*1000)}", "text": text, "at": now_iso()}
+                    items.append(entry)
+                    _save_store(DESK_FILE, "notes", items)
+                audit_log("desk-note-add", "T1_reversible", text[:80], "saved")
+                return send_json(self, 200, {"ok": True, "note": entry})
+
+            if path == "/api/approvals":
+                body = self._json_body()
+                action = str(body.get("action", "")).strip()[:80]
+                tier = str(body.get("tier", "T2")).strip()[:12]
+                if not action:
+                    return send_json(self, 400, {"ok": False, "error": "action is required"})
+                entry = approval_create(action, tier, str(body.get("detail", "")))
+                return send_json(self, 200, {"ok": True, "approval": entry})
+
+            if path == "/api/approvals/respond":
+                body = self._json_body()
+                code, resp = approval_respond(str(body.get("id", "")), str(body.get("decision", "")).strip().lower())
+                return send_json(self, code, resp)
+
+            if path == "/api/undo":
+                entry = undo_pop()
+                if entry is None:
+                    return send_json(self, 404, {"ok": False, "error": "undo stack empty"})
+                kind = entry.get("kind")
+                restored = False
+                try:
+                    if kind == "file-restore":
+                        backup = entry.get("backup")
+                        target = ROOT / str(entry.get("path", ""))
+                        if backup and Path(backup).is_file() and _allowed_rel(str(entry.get("path", ""))):
+                            shutil.copy2(backup, target)
+                            restored = True
+                            build_index(ROOT, force=True)
+                    elif kind == "memory-restore":
+                        e = entry.get("entry")
+                        if isinstance(e, dict):
+                            with STORE_LOCK:
+                                items = _load_store(MEMORY_FILE, "entries")
+                                items = [x for x in items if x.get("key") != e.get("key")]
+                                items.append(e)
+                                _save_store(MEMORY_FILE, "entries", items[-200:])
+                            restored = True
+                    elif kind == "skill-restore":
+                        e = entry.get("entry")
+                        if isinstance(e, dict):
+                            with STORE_LOCK:
+                                items = _load_store(SKILLS_FILE, "skills")
+                                items = [x for x in items if str(x.get("name", "")).lower() != str(e.get("name", "")).lower()]
+                                items.append(e)
+                                _save_store(SKILLS_FILE, "skills", items[-50:])
+                            restored = True
+                except Exception as exc:
+                    return send_json(self, 500, {"ok": False, "error": f"undo failed: {exc}"})
+                audit_log("undo", "T1_reversible", f"{kind}: {entry.get('path') or entry.get('entry', {}).get('key') or entry.get('entry', {}).get('name')}",
+                          "restored" if restored else "no-op")
+                return send_json(self, 200, {"ok": restored, "undone": kind})
 
             if path == "/api/draft":
                 body = self._json_body()
                 ts = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
                 backup = STATE_DIR / "backups" / ("mcu-draft-" + ts)
+                def _draft_done(path_str: str, backup_str: str):
+                    if backup_str:
+                        undo_push({"kind": "file-restore", "path": path_str, "backup": backup_str})
+                    audit_log("draft-apply", "T2_modify", path_str, "applied")
+
                 code, resp = mcu_core.draft_preview(
                     ROOT, str(body.get("path", "")), str(body.get("instruction", "")),
                     confirm=bool(body.get("confirm", False)), backup_dir=backup,
+                    on_applied=_draft_done,
                 )
                 send_json(self, code, resp)
                 return
@@ -1682,6 +2091,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not ok:
                     send_json(self, 400, {"ok": False, "error": err})
                     return
+                audit_log("memory-add", "T1_reversible", entry.get("key", ""), "saved")
                 send_json(self, 200, {"ok": True, "entry": entry})
                 return
 
@@ -1691,6 +2101,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not ok:
                     send_json(self, 400, {"ok": False, "error": err})
                     return
+                audit_log("skill-forge", "T1_reversible", skill.get("name", ""), "saved")
                 send_json(self, 200, {"ok": True, "skill": skill})
                 return
 
@@ -1701,6 +2112,8 @@ class Handler(BaseHTTPRequestHandler):
                     str(body.get("instruction", "")),
                     bool(body.get("confirm", False)),
                 )
+                if code == 200 and resp.get("applied"):
+                    audit_log("skill-evolve", "T2_modify", str(body.get("name", "")), "applied")
                 send_json(self, code, resp)
                 return
 

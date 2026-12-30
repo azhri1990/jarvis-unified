@@ -11,8 +11,8 @@ DIST="$ROOT/dist"
 KS_DIR="$ROOT/keystore"
 KS="$KS_DIR/jarvis-deck.jks"
 KS_PROPS="$KS_DIR/keystore.properties"
-VERSION_NAME="2.1.0"
-VERSION_CODE="6"
+VERSION_NAME="3.0.0"
+VERSION_CODE="7"
 OUT="$DIST/JarvisDeck-$VERSION_NAME.apk"
 
 for tool in aapt2 d8 zipalign apksigner; do

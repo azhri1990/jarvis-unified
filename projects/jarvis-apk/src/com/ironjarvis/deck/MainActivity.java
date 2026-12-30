@@ -189,7 +189,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v2.0.0 · MCU · V3Code · iCode · Termux");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v3.0.0 · Streaming MCU · V3Code · iCode · Termux");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();
@@ -640,6 +640,10 @@ public class MainActivity extends Activity implements
             case "cyber": fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
             case "stack-map": fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
             case "draft": showDraftForm(); break;
+            case "undo": fetchPostDialog("Undo", "api/undo", "{}"); break;
+            case "audit": fetchTextDialog("Action audit trail", "api/audit?limit=50", 6000); break;
+            case "approvals": showApprovalsDialog(); break;
+            case "tasks": showTasksDialog(); break;
             case "system": selectTab(TAB_SYSTEM); break;
             case "fix": fixConnection(); break;
             case "settings": showServerDialog(); break;
@@ -651,6 +655,14 @@ public class MainActivity extends Activity implements
     @Override
     public void onChatSend(String agent, String text) {
         sendChat(agent, text);
+    }
+
+    @Override
+    public void onChatStop() {
+        io.execute(() -> HttpApi.postJson(prefs.url(), "api/stop", "{}", 4000));
+        tts.stop();
+        fsm.dispatch(JarvisFsm.Event.TTS_DONE, "stream stopped by user");
+        UiKit.toast(this, "Stopped, sir.");
     }
 
     @Override
@@ -687,6 +699,10 @@ public class MainActivity extends Activity implements
             case "cyber": fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
             case "stack-map": fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
             case "draft": showDraftForm(); break;
+            case "undo": fetchPostDialog("Undo", "api/undo", "{}"); break;
+            case "audit": fetchTextDialog("Action audit trail", "api/audit?limit=50", 6000); break;
+            case "approvals": showApprovalsDialog(); break;
+            case "tasks": showTasksDialog(); break;
             case "fix": fixConnection(); break;
             case "docs": showDocsDialog(); break;
             case "copy-start": copyText("Start command", START_CMD, true); break;
@@ -749,40 +765,49 @@ public class MainActivity extends Activity implements
         final String ag = agent == null ? "jarvis" : agent;
         fsm.dispatch(JarvisFsm.Event.CHAT_SEND, ag + " · " + msg.substring(0, Math.min(80, msg.length())));
         chatPanel().appendMessage("user", msg, ag);
-        chatPanel().setSending(true, "JARVIS is thinking…");
+        chatPanel().setSending(true, "Streaming response… · tap ■ STOP");
         io.execute(() -> {
             JSONObject body = new JSONObject();
             try {
                 body.put("message", msg);
                 body.put("agent", ag);
+                body.put("mode", chatPanel().getMode());
             } catch (Exception ignored) {
             }
-            HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/chat", body.toString(), 45000);
-            String reply = null;
-            String meta = "";
-            if (r.ok()) {
-                try {
-                    JSONObject res = new JSONObject(r.body);
-                    reply = res.optString("reply", "");
-                    String source = res.optString("source", "local");
-                    int lat = res.optInt("latency_ms", -1);
-                    meta = ag + " · " + source + (lat >= 0 ? " · " + lat + "ms" : "");
-                } catch (Exception ignored) {
-                }
+            ui.post(chatPanel()::beginStream);
+            final String[] runId = {""};
+            final String[] source = {"stream"};
+            HttpApi.Result r = HttpApi.streamPost(prefs.url(), "api/chat/stream", body.toString(),
+                (event, data) -> {
+                    try {
+                        JSONObject o = new JSONObject(data);
+                        if ("meta".equals(event)) {
+                            runId[0] = o.optString("run_id", "");
+                        } else if ("delta".equals(event)) {
+                            final String chunk = o.optString("");
+                            ui.post(() -> chatPanel().appendStreamDelta(chunk));
+                        } else if ("done".equals(event) || "stopped".equals(event)) {
+                            final boolean stopped = "stopped".equals(event);
+                            source[0] = o.optString("source", stopped ? "stopped" : "stream");
+                            final String meta = ag.toUpperCase() + " · " + source[0] + (stopped ? " · STOPPED" : "");
+                            ui.post(() -> {
+                                String reply = chatPanel().finishStream(meta, stopped);
+                                chatBusy.set(false);
+                                chatPanel().setSending(false, "");
+                                if (!stopped && prefs.autoSpeak() && prefs.ttsEnabled()) tts.speak(reply, 1.0f);
+                                else fsm.dispatch(JarvisFsm.Event.TTS_DONE, "stream complete");
+                            });
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }, 6000, 60000);
+            if (!r.ok()) {
+                ui.post(() -> {
+                    chatBusy.set(false);
+                    chatPanel().setSending(false, "");
+                    chatPanel().appendMessage("assistant", "Connection issue: " + r.summary(), "local error");
+                });
             }
-            if (reply == null || reply.length() == 0) {
-                reply = "Connection issue: " + r.summary() + ". Check server or try Fix conn.";
-                meta = "local error";
-            }
-            final String finalReply = reply;
-            final String finalMeta = meta;
-            ui.post(() -> {
-                chatBusy.set(false);
-                chatPanel().setSending(false, "");
-                chatPanel().appendMessage("assistant", finalReply, finalMeta);
-                if (prefs.autoSpeak() && prefs.ttsEnabled()) tts.speak(finalReply, 1.0f);
-                else fsm.dispatch(JarvisFsm.Event.TTS_DONE, "chat reply ready");
-            });
         });
     }
 
@@ -1103,6 +1128,11 @@ public class MainActivity extends Activity implements
                 case "cyber": fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
                 case "map": fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
                 case "draft": showDraftForm(); break;
+                case "stop": onChatStop(); break;
+                case "undo": fetchPostDialog("Undo", "api/undo", "{}"); break;
+                case "audit": fetchTextDialog("Action audit trail", "api/audit?limit=50", 6000); break;
+                case "approvals": showApprovalsDialog(); break;
+                case "tasks": showTasksDialog(); break;
                 case "speak":
                     tts.speak(uri.getQueryParameter("text"), 1.0f);
                     break;
@@ -1520,6 +1550,103 @@ public class MainActivity extends Activity implements
         }
     }
 
+    private void fetchPostDialog(final String title, final String path, final String body) {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.postJson(prefs.url(), path, body, 8000);
+            ui.post(() -> showTextDialog(title, r.ok() ? r.body : ("Failed: " + r.summary())));
+        });
+    }
+
+    private void showApprovalsDialog() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/approvals", 6000);
+            final String text = r.ok() ? r.body : ("Failed: " + r.summary());
+            ui.post(() -> {
+                LinearLayout box = UiKit.col(this);
+                box.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 8));
+                TextView tv = UiKit.mono(this, text, 11f, UiKit.col(this, R.color.cyan_soft));
+                tv.setTextIsSelectable(true);
+                box.addView(tv);
+                new AlertDialog.Builder(this)
+                        .setTitle("Approval cards (T2/T3)")
+                        .setView(box)
+                        .setPositiveButton("Allow latest", (d, w) -> respondLatestApproval("allow"))
+                        .setNeutralButton("Deny latest", (d, w) -> respondLatestApproval("deny"))
+                        .setNegativeButton("Close", null)
+                        .show();
+            });
+        });
+    }
+
+    private void respondLatestApproval(final String decision) {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/approvals", 6000);
+            String id = "";
+            try { JSONArray arr = new JSONObject(r.body).optJSONArray("approvals");
+                if (arr != null && arr.length() > 0) id = arr.optJSONObject(0).optString("id", ""); }
+            catch (Exception ignored) {}
+            if (id.length() == 0) return;
+            JSONObject body = new JSONObject();
+            try { body.put("id", id); body.put("decision", decision); } catch (Exception ignored) {}
+            HttpApi.Result res = HttpApi.postJson(prefs.url(), "api/approvals/respond", body.toString(), 6000);
+            ui.post(() -> UiKit.toast(this, res.ok() ? "Approval " + decision : res.body));
+        });
+    }
+
+    private void showTasksDialog() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/desk", 6000);
+            final String text = r.ok() ? formatDesk(r.body) : ("Failed: " + r.summary());
+            ui.post(() -> {
+                LinearLayout form = UiKit.col(this);
+                form.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 8));
+                EditText input = new EditText(this);
+                input.setHint("Add a Desk task…");
+                input.setSingleLine(true);
+                TextView tv = UiKit.mono(this, text, 11f, UiKit.col(this, R.color.cyan_soft));
+                tv.setTextIsSelectable(true);
+                form.addView(tv);
+                form.addView(input, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0, this));
+                new AlertDialog.Builder(this)
+                        .setTitle("Desk · tasks & notes")
+                        .setView(form)
+                        .setPositiveButton("Add task", (d, w) -> {
+                            String t = input.getText().toString().trim();
+                            if (t.length() == 0) return;
+                            io.execute(() -> {
+                                JSONObject body = new JSONObject();
+                                try { body.put("text", t); } catch (Exception ignored) {}
+                                HttpApi.Result res = HttpApi.postJson(prefs.url(), "api/desk/tasks", body.toString(), 6000);
+                                ui.post(() -> { UiKit.toast(this, res.ok() ? "Task added" : res.body); showTasksDialog(); });
+                            });
+                        })
+                        .setNegativeButton("Close", null)
+                        .show();
+            });
+        });
+    }
+
+    private String formatDesk(String body) {
+        try {
+            JSONObject o = new JSONObject(body);
+            JSONArray tasks = o.optJSONArray("tasks");
+            JSONArray notes = o.optJSONArray("notes");
+            StringBuilder sb = new StringBuilder("TASKS\n");
+            if (tasks == null || tasks.length() == 0) sb.append("  none\n");
+            for (int i = 0; i < (tasks == null ? 0 : tasks.length()); i++) {
+                JSONObject t = tasks.optJSONObject(i);
+                if (t != null) sb.append(t.optBoolean("done") ? " [x] " : " [ ] ").append(t.optString("text", "")).append('\n');
+            }
+            sb.append("\nNOTES\n");
+            if (notes == null || notes.length() == 0) sb.append("  none\n");
+            for (int i = 0; i < (notes == null ? 0 : notes.length()); i++) {
+                JSONObject n = notes.optJSONObject(i);
+                if (n != null) sb.append(" • ").append(n.optString("text", "")).append('\n');
+            }
+            return sb.toString();
+        } catch (Exception e) { return body; }
+    }
+
     private void showQuickActions() {
         String[] items = {
             "Open HUD", "Speak (Voice)", "Chat input", "Run self-heal", "Recheck health",
@@ -1757,6 +1884,16 @@ public class MainActivity extends Activity implements
     @Override public String bridgeCyberScan() { return blockingApi("GET", "api/cyber/scan", null).body; }
     @Override public String bridgeGetStackMap() { return blockingApi("GET", "api/stack/map", null).body; }
     @Override public String bridgeGetBriefing() { return blockingApi("GET", "api/briefing", null).body; }
+    @Override public void bridgeStopStream() { ui.post(this::onChatStop); }
+    @Override public String bridgeUndoLast() { return blockingApi("POST", "api/undo", "{}").body; }
+    @Override public String bridgeGetAudit() { return blockingApi("GET", "api/audit?limit=50", null).body; }
+    @Override public String bridgeGetApprovals() { return blockingApi("GET", "api/approvals", null).body; }
+    @Override public String bridgeGetDesk() { return blockingApi("GET", "api/desk", null).body; }
+    @Override public String bridgeAddDeskTask(String text) {
+        try { JSONObject o = new JSONObject(); o.put("text", text);
+            return blockingApi("POST", "api/desk/tasks", o.toString()).body; }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
     @Override public void bridgeResetMcu() { ui.post(() -> { fsm.reset(); UiKit.toast(this, "MCU core reset"); }); }
     @Override public void bridgeSetMcuTheme(String theme) { ui.post(() -> { prefs.setTheme(theme); applyMcuTheme(); }); }
     @Override public void bridgeShowMemory() { ui.post(this::showMemoryDialog); }

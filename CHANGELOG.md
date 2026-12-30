@@ -355,3 +355,21 @@
   same 3D particle constellation sphere, native Desk weather card, raised central mic FAB,
   and `/api/weather` polling; verified live `/api/weather`, `/api/memory`, `/api/cyber/scan`.
 - `doctor.py` adds particle HUD, weather, and fast-path checks.
+
+### Streaming MCU v3.0.0 — maximum potential pass (2026-12-30)
+
+- **Streaming + STOP/barge-in**: `POST /api/chat/stream` (SSE `meta/delta/done/stopped`,
+  OmniRoute `stream: true` with sentence-chunk offline fallback), `POST /api/stop` cancel
+  registry; HUD token-diff reader with `speechSynthesis` sentence TTS and ■ STOP; APK
+  `HttpApi.streamPost`, ChatPanel ■ STOP + mode chip (chat/plan/debug/review/analyze),
+  `JarvisNative.stopStream()`.
+- **Governance**: `/api/audit` (500-line append-only JSONL), `/api/undo` (last 50 reversible
+  file/memory/skill restores), `/api/approvals` + `/api/approvals/respond` (T2/T3
+  ALLOW/DENY cards), HUD floating approval card, APK Tasks / Approvals / Undo / Audit dialogs.
+- **Live Desk**: `/api/events` SSE event bus, `/api/desk` tasks & notes CRUD, HUD TIMELINE
+  live task add/toggle, APK Desk dialog.
+- APK v3.0.0 (versionCode 7, ~105 KB, built, signed, installed, launched); bridges
+  `stopStream`, `undoLast`, `getAudit`, `getApprovals`, `getDesk`, `addDeskTask`;
+  `mcu://stop|undo|audit|approvals|tasks` deep links.
+- `doctor.py` adds streaming + governance checks; `docs/GAP-ANALYSIS.md` updated with
+  closed gaps. `OK (with 1 warning: OmniRoute unresponsive)`.
