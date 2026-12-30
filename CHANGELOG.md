@@ -189,3 +189,11 @@
 - Installed `jarvis-v0.5.0-900.apk` (`deck.agent.app` v0.5.0 / 900) via Android's
   package installer, set server URL to `http://127.0.0.1:8099/`, and verified the live
   unified HUD inside the APK (`IRON JARVIS`, Hex ready, service matrix visible).
+
+### HUD polish (2026-12-30)
+
+- `/api/health` now publishes `voice_identity`, `skydive`, and a `recovery` hint from the
+  canonical config; the VOICE/WAKE panel displays `J.A.R.V.I.S. · en-GB`,
+  `iron-jarvis skydive · dry-run`, and host-side OmniRoute recovery steps.
+- Versioned static asset URLs (`?v=1.0.1`) to defeat APK WebView caching; verified live
+  in `deck.agent.app` after clearing its cached page data.

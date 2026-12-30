@@ -191,6 +191,17 @@ async function refreshHealth() {
     const data = await r.json();
     renderOrb(data.orb);
     renderWake(data.voice);
+    const vi = data.voice_identity || {};
+    const vEl = $("#wake-voice");
+    if (vEl) vEl.textContent = vi.persona ? `${vi.persona} · ${vi.language || ""}` : "—";
+    const sky = data.skydive || {};
+    const sEl = $("#wake-skydive");
+    if (sEl) sEl.textContent = sky.installed ? `${sky.cli} · ${sky.mode}` : "not installed";
+    const hint = $("#recovery-hint");
+    if (hint) {
+      hint.textContent = data.recovery || "";
+      hint.hidden = !data.recovery;
+    }
     const fv = $("#footer-ver");
     if (fv) fv.textContent = "v" + (data.version || "1.0.0");
     const pill = $("#health-pill");

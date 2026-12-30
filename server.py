@@ -249,6 +249,16 @@ def health_payload(force: bool = False) -> dict:
         "uptime_s": round(time.time() - START_TIME, 1),
         "orb": orb_payload(),
         "voice": voice_payload(),
+        "voice_identity": CONFIG.get("voice", {}),
+        "skydive": {
+            "installed": (ROOT / "scripts" / "skydive_android.py").is_file(),
+            "cli": "iron-jarvis skydive",
+            "mode": "dry-run (--execute required)",
+        },
+        "recovery": (
+            "Host-side OmniRoute recovery: omniroute restart (or omniroute serve --daemon), then omniroute health"
+            if issues else None
+        ),
         "services": services,
         "issues": issues,
         "endpoints": {
