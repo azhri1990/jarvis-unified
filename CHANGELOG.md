@@ -183,3 +183,6 @@
   (`iron-jarvis skydive`) — stdlib-only Android adapter over iCode MCP `:33427/mcp`
   with allowlisted phone tools, dry-run default, and J.A.R.V.I.S. voice identity.
   Verified `status`, `observe`, and `act phone_foreground` live against the device.
+- Installed the Android Skydive adapter as a first-class stack component:
+  `/usr/local/bin/ij-skydive` launcher (reconciled by `install.sh`), read-only
+  `/api/skydive/status` and `/api/skydive/observe` HUD endpoints, and doctor checks.

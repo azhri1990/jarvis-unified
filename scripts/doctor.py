@@ -189,6 +189,17 @@ def main() -> int:
             bridge_ok = False
     ok &= check(bridge_ok, "OpenCode/larpcode bridge configs deduplicated", "shared canonical bridge files")
 
+    # Android Skydive adapter --------------------------------------------
+    adapter = ROOT / "scripts" / "skydive_android.py"
+    launcher = Path("/usr/local/bin/ij-skydive")
+    adapter_ok = adapter.is_file() and launcher.is_symlink() and os.path.realpath(str(launcher)) == os.path.realpath(str(adapter))
+    ok &= check(adapter_ok, "Android Skydive adapter installed", "iron-jarvis skydive / ij-skydive")
+    try:
+        sky = http_json(base + "/api/skydive/status", timeout=3)
+        ok &= check(sky.get("ok") is True, "Skydive status endpoint", sky.get("mode", ""))
+    except Exception as e:
+        warn("Skydive status endpoint", f"{type(e).__name__}: {e}")
+
     # Skill-derived runtime checks (security, voice, packaging, docs) ----
     banned = re.compile(r"(shell\s*=\s*True|\beval\s*\(|\bexec\s*\(|pickle\.load|yaml\.load\s*\()")
     scan_files = [ROOT / "server.py", ROOT / "scripts" / "doctor.py", ROOT / "bin" / "iron-jarvis"]

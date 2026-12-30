@@ -74,6 +74,7 @@ return the unified SPA; primary views live at `/`, `/chat.html`, `/voice.html`,
 | GET/POST | `/api/selfheal/status`, `/api/selfheal/run`, `/api/selfheal/last` | Read-only service health checks |
 | GET | `/api/services` | Forced service probe |
 | GET | `/api/docs?name=README\|CHANGELOG\|REBUILD-MAP\|device-map\|architecture` | Docs text |
+| GET | `/api/skydive/status`, `/api/skydive/observe` | Android Skydive adapter status and read-only phone screen observation |
 | GET | `/api/fs/list?path=...` | Read-only file browser restricted to `/workspace/iron-jarvis` |
 
 ## Thinking Orbs

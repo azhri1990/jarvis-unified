@@ -60,6 +60,9 @@ else
   echo "warn: bridge dir not found; skipping bridge dedupe" >&2
 fi
 
+# 2d. Android Skydive adapter launcher (read-only by default)
+ln -sfn "$ROOT/scripts/skydive_android.py" /usr/local/bin/ij-skydive
+
 # 3. Agent profiles (canonical files live in agents/, configs are symlinks)
 "$ROOT/bin/iron-jarvis" install-profiles
 

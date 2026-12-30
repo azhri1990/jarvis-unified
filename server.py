@@ -890,6 +890,28 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 send_json(self, 200, {"ok": True, **data})
                 return
+            if path == "/api/skydive/status":
+                send_json(self, 200, {
+                    "ok": True,
+                    "adapter": "scripts/skydive_android.py",
+                    "cli": "iron-jarvis skydive",
+                    "mode": "dry-run (--execute required for actions)",
+                })
+                return
+            if path == "/api/skydive/observe":
+                try:
+                    proc = subprocess.run(
+                        [sys.executable, str(ROOT / "scripts" / "skydive_android.py"), "observe"],
+                        capture_output=True, text=True, timeout=15,
+                    )
+                    send_json(self, 200 if proc.returncode == 0 else 502, {
+                        "ok": proc.returncode == 0,
+                        "screen": proc.stdout[:8000],
+                        "error": proc.stderr[:400] if proc.returncode else None,
+                    })
+                except Exception as e:
+                    send_json(self, 502, {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"})
+                return
             if path == "/api/version":
                 send_json(self, 200, {"ok": True, "name": SERVER_NAME, "version": SERVER_VERSION})
                 return
