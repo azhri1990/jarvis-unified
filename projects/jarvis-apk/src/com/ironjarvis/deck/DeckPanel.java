@@ -24,7 +24,7 @@ public final class DeckPanel {
     private final Context ctx;
     private final Callback cb;
     private final ScrollView scroll;
-    private final OrbView orb;
+    private final McuHudView orb;
     private final TextView greeting;
     private final TextView statePill;
     private final TextView detailText;
@@ -46,10 +46,10 @@ public final class DeckPanel {
         LinearLayout hero = UiKit.row(ctx);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12));
-        hero.setBackground(UiKit.bg(ctx, UiKit.col(ctx, R.color.panel), UiKit.col(ctx, R.color.stroke), 14));
-        orb = new OrbView(ctx);
-        orb.setMode("idle");
-        hero.addView(orb, new LinearLayout.LayoutParams(UiKit.dp(ctx, 122), UiKit.dp(ctx, 122)));
+        hero.setBackground(UiKit.bg(ctx, UiKit.col(ctx, R.color.mcu_panel), UiKit.col(ctx, R.color.mcu_edge), 14));
+        orb = new McuHudView(ctx);
+        orb.setState("idle");
+        hero.addView(orb, new LinearLayout.LayoutParams(UiKit.dp(ctx, 150), UiKit.dp(ctx, 150)));
 
         LinearLayout heroCol = UiKit.col(ctx);
         LinearLayout.LayoutParams heroColLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -108,32 +108,33 @@ public final class DeckPanel {
         return scroll;
     }
 
-    public OrbView getOrb() {
+    public McuHudView getOrb() {
         return orb;
     }
 
-    public void update(boolean online, JSONObject health, JSONObject status, String ttsSummary) {
+    public void update(JarvisFsm.Snapshot fsm, boolean online, JSONObject health, JSONObject status,
+                       String ttsSummary, int powerPct) {
         Calendar cal = Calendar.getInstance();
         int h = cal.get(Calendar.HOUR_OF_DAY);
         String salutation = h < 12 ? "Good morning, sir." : h < 18 ? "Good afternoon, sir." : "Good evening, sir.";
         greeting.setText(online ? salutation : "Standing by, sir.");
 
-        String orbState = "idle";
-        String orbDetail = "";
-        if (health != null && health.optJSONObject("orb") != null) {
-            orbState = health.optJSONObject("orb").optString("state", "idle");
+        String orbState = fsm != null ? fsm.mode() : "idle";
+        String orbDetail = fsm != null ? fsm.detail : "";
+        if (fsm == null && health != null && health.optJSONObject("orb") != null) {
             orbDetail = health.optJSONObject("orb").optString("detail", "");
-        } else if (status != null && status.optJSONObject("orb") != null) {
-            orbState = status.optJSONObject("orb").optString("state", "idle");
+        }
+        if (orbDetail.length() == 0 && status != null && status.optJSONObject("orb") != null) {
             orbDetail = status.optJSONObject("orb").optString("detail", "");
         }
-        if (!online) orbState = "offline";
-        orb.setMode(orbState);
+        orb.setState(orbState);
+        orb.setPower(powerPct);
         statePill.setText(orbState.toUpperCase());
         int accent = stateColor(orbState);
         statePill.setTextColor(accent);
         detailText.setText(orbDetail.length() > 0 ? orbDetail
-            : online ? "Local HUD reachable on loopback." : "HUD server unreachable — open Fix conn.");
+            : online ? "Systems nominal, sir · local HUD on loopback."
+                     : "HUD server unreachable — open Fix conn.");
 
         if (health != null) {
             JSONObject services = health.optJSONObject("services");
@@ -225,7 +226,7 @@ public final class DeckPanel {
     private LinearLayout card() {
         LinearLayout l = UiKit.col(ctx);
         l.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12));
-        l.setBackground(UiKit.bg(ctx, UiKit.col(ctx, R.color.panel), UiKit.col(ctx, R.color.stroke), 12));
+        l.setBackground(UiKit.bg(ctx, UiKit.col(ctx, R.color.mcu_panel), UiKit.col(ctx, R.color.mcu_edge), 12));
         return l;
     }
 
@@ -251,7 +252,9 @@ public final class DeckPanel {
                 return UiKit.col(ctx, R.color.cyan);
             case "working":
             case "listening":
-                return UiKit.col(ctx, R.color.gold);
+            case "transcribing":
+            case "thinking":
+                return UiKit.col(ctx, R.color.mcu_gold);
             case "waiting":
             case "degraded":
             case "unresponsive":

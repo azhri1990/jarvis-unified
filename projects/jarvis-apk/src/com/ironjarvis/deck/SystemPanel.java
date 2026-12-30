@@ -22,6 +22,8 @@ public final class SystemPanel {
     private final ScrollView scroll;
     private final TextView versionLine;
     private final TextView diagText;
+    private final TextView mcuText;
+    private final Button themeButton;
     private final TextView serversText;
     private final TextView lastHealthText;
 
@@ -39,7 +41,7 @@ public final class SystemPanel {
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         root.addView(title, bottomMargin(8));
 
-        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.0.0 · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
+        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.1.0 · MCU core · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
         root.addView(versionLine, bottomMargin(8));
 
         LinearLayout diagCard = card("Diagnostics");
@@ -48,16 +50,33 @@ public final class SystemPanel {
         diagCard.addView(diagText);
         root.addView(diagCard, bottomMargin(8));
 
+        LinearLayout mcuCard = card("MCU Core · telemetry & trace");
+        mcuText = UiKit.mono(ctx, "Initializing…", 11f, UiKit.col(ctx, R.color.cyan_soft));
+        mcuText.setTextIsSelectable(true);
+        mcuCard.addView(mcuText);
+        root.addView(mcuCard, bottomMargin(8));
+
         LinearLayout actions = UiKit.row(ctx);
         addAction(actions, "Refresh", "refresh");
         addAction(actions, "Self-heal", "selfheal");
-        addAction(actions, "Docs", "docs");
+        addAction(actions, "MCU reset", "mcu-reset");
         root.addView(actions, bottomMargin(8));
+        LinearLayout docsRow = UiKit.row(ctx);
+        addAction(docsRow, "Docs", "docs");
+        addAction(docsRow, "Fix conn", "fix");
+        addAction(docsRow, "Quick acts", "quick-actions");
+        root.addView(docsRow, bottomMargin(8));
         LinearLayout actions2 = UiKit.row(ctx);
         addAction(actions2, "Copy start", "copy-start");
         addAction(actions2, "Open Termux", "open-termux");
         addAction(actions2, "Settings", "settings");
         root.addView(actions2, bottomMargin(8));
+        LinearLayout themeRow = UiKit.row(ctx);
+        themeButton = UiKit.btn(ctx, "Theme: MK VII", UiKit.col(ctx, R.color.mcu_panel),
+            UiKit.col(ctx, R.color.mcu_gold), UiKit.col(ctx, R.color.mcu_edge));
+        themeButton.setOnClickListener(v -> cb.onSystemAction("theme"));
+        themeRow.addView(themeButton, UiKit.weightLp(1f, ctx, 2));
+        root.addView(themeRow, bottomMargin(8));
 
         LinearLayout srvCard = card("Saved servers");
         serversText = UiKit.mono(ctx, "[]", 11.5f, UiKit.col(ctx, R.color.text));
@@ -81,10 +100,13 @@ public final class SystemPanel {
         return scroll;
     }
 
-    public void update(String diagnosticsJson, String savedServersJson, String lastHealthJson) {
+    public void update(String diagnosticsJson, String savedServersJson, String lastHealthJson,
+                       String mcuTelemetry, String theme) {
+        themeButton.setText("Theme: " + ("mklv".equals(theme) ? "MK LV" : "MK VII"));
         diagText.setText(diagnosticsJson == null || diagnosticsJson.length() == 0 ? "No diagnostics yet." : diagnosticsJson);
         serversText.setText(savedServersJson == null || savedServersJson.length() == 0 ? "[]" : savedServersJson);
         lastHealthText.setText(lastHealthJson == null || lastHealthJson.length() == 0 ? "No health check yet." : lastHealthJson);
+        mcuText.setText(mcuTelemetry == null || mcuTelemetry.length() == 0 ? "Initializing…" : mcuTelemetry);
     }
 
     private LinearLayout card(String title) {

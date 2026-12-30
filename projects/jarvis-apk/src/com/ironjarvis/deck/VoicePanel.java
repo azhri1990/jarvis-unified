@@ -19,7 +19,7 @@ public final class VoicePanel {
     private final Context ctx;
     private final Callback cb;
     private final ScrollView scroll;
-    private final OrbView orb;
+    private final McuHudView orb;
     private final TextView statusText;
     private final Button micButton;
     private final Button dictateButton;
@@ -46,9 +46,9 @@ public final class VoicePanel {
         title.setGravity(Gravity.CENTER_HORIZONTAL);
         root.addView(title, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 8, ctx));
 
-        orb = new OrbView(ctx);
-        orb.setMode("idle");
-        root.addView(orb, new LinearLayout.LayoutParams(UiKit.dp(ctx, 180), UiKit.dp(ctx, 180)));
+        orb = new McuHudView(ctx);
+        orb.setState("idle");
+        root.addView(orb, new LinearLayout.LayoutParams(UiKit.dp(ctx, 220), UiKit.dp(ctx, 220)));
 
         statusText = UiKit.tv(ctx, "Ready · tap to speak", 13.5f, UiKit.col(ctx, R.color.cyan));
         statusText.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -93,7 +93,7 @@ public final class VoicePanel {
         return scroll;
     }
 
-    public OrbView getOrb() {
+    public McuHudView getOrb() {
         return orb;
     }
 
@@ -111,7 +111,7 @@ public final class VoicePanel {
 
     public void setStatus(String s, String mode) {
         statusText.setText(s);
-        orb.setMode(mode);
+        orb.setState(mode);
     }
 
     public void setLevel(float level) {

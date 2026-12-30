@@ -1,14 +1,37 @@
 # JARVIS Deck — Android APK (`com.ironjarvis.deck`)
 
 A clean-room, Gradle-free Android APK that replaces the legacy `deck.agent.app` shell
-with a faster native command deck plus a persistent, non-reloading WebView HUD tab.
-It uses a different package/signing key, so both apps can coexist during migration.
+with an MCU-style event-driven native core and a cinematic Iron Man arc-reactor HUD,
+plus a persistent, non-reloading WebView HUD tab. It uses a different package/signing
+key, so both apps can coexist during migration.
 
 - **Label:** JARVIS Deck
 - **Package:** `com.ironjarvis.deck`
+- **Version:** 1.1.0 (versionCode 2)
 - **Min / target SDK:** 26 / 34
-- **Size:** ~73 KB
+- **Size:** ~85 KB
 - **Dependencies:** pure Android framework Java (no AndroidX, no Gradle, no native `.so`)
+
+## MCU core + Mark VII / Mark LV cinematic HUD (v1.1.0)
+
+- `JarvisFsm` is the single deterministic owner of device state (`BOOT`, `IDLE`,
+  `LISTENING`, `TRANSCRIBING`, `THINKING`, `SPEAKING`, `OFFLINE`, `FAULT`): legal
+  transition table only, per-state watchdog timeouts with auto-recovery, bounded
+  100-entry event trace, and live telemetry (`uptime`, `heap`, `transitions`, `events`,
+  `watchdog_resets`, `polls`, `last_latency_ms`). Watchdog checks and pollers run only
+  while foregrounded; after 60 s without interaction polling backs off automatically.
+- `McuHudView` renders a hardware-layer Canvas arc reactor with concentrated two-layer
+  bloom, broken crosshair, corner brackets, sparse rings, rotating tri-arc + hex lattice,
+  **audio-reactive spectrum ring and waveform strip** driven by real mic level (and
+  synthetic cadence while TTS speaks), degree telemetry, and battery `PWR` readout.
+- **Live theming:** toggle between `MK VII` (cyan arc reactor) and `MK LV` (gold/amber)
+  in System → Theme or `JarvisNative.setMcuTheme('mklv'|'mk7')`; theme persists and
+  also updates the WebView HUD overlay (`data-jarvis-theme` + CSS variables).
+- **Self-echo guard:** TTS is stopped before mic capture and the state trace records it.
+- **Telemetry bridges:** `getMcuTelemetry()`, `resetMcu()`, `setMcuTheme(theme)`;
+  deep links `mcu://state`, `mcu://diag`, `mcu://reset`, `mcu://theme`.
+- Visual grammar inspired by `mahueck/J.A.R.V.I.S.-Mk.-LV-AI-Assistant` (CC BY-NC 4.0):
+  no code or assets copied; all rendering is original framework Java.
 
 ## Build
 

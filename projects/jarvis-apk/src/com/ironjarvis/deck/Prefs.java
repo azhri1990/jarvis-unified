@@ -23,6 +23,7 @@ public final class Prefs {
     private static final String KEY_LAST_ERR = "last_error";
     private static final String KEY_CONN_HIST = "conn_history";
     private static final String KEY_KEEP_AWAKE = "keep_awake";
+    private static final String KEY_THEME = "mcu_theme";
 
     public static final String DEFAULT_URL = "http://127.0.0.1:8099/";
     public static final String[] PRESET_URLS = {
@@ -83,6 +84,15 @@ public final class Prefs {
 
     public void setKeepAwake(boolean v) {
         sp.edit().putBoolean(KEY_KEEP_AWAKE, v).apply();
+    }
+
+    /** Live HUD theme: "mk7" (cyan arc reactor) or "mklv" (gold/amber Mark LV). */
+    public String theme() {
+        return "mklv".equals(sp.getString(KEY_THEME, "mk7")) ? "mklv" : "mk7";
+    }
+
+    public void setTheme(String theme) {
+        sp.edit().putString(KEY_THEME, "mklv".equals(theme) ? "mklv" : "mk7").apply();
     }
 
     public String lastHealthJson() {

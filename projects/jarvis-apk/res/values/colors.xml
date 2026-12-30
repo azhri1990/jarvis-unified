@@ -14,4 +14,11 @@
     <color name="warn">#FFB300</color>
     <color name="err">#FF5252</color>
     <color name="ic_launcher_bg">#040B14</color>
+    <!-- MCU / Mark VII cinematic palette -->
+    <color name="mcu_holo">#00E5FF</color>
+    <color name="mcu_reactor">#9EF8FF</color>
+    <color name="mcu_gold">#FFC34D</color>
+    <color name="mcu_red">#FF3B30</color>
+    <color name="mcu_panel">#081522</color>
+    <color name="mcu_edge">#1B5A73</color>
 </resources>

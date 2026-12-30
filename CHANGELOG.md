@@ -247,3 +247,21 @@
   phone-control tools are unavailable instead of emitting a traceback.
 - Stopped the PRoot copy of `bridge.py` (`:8788`/`:8790`) so it cannot block Termux's
   real bridge; `doctor.py` = `OK (with 1 warning: OmniRoute unresponsive)`.
+
+### MCU core + Mark LV cinematic HUD (v1.1.0, 2026-12-30)
+
+- Added `JarvisFsm`: deterministic MCU-style event-driven state machine with legal
+  transition table, per-state watchdog + auto-recovery, bounded 100-entry trace, and
+  telemetry (`uptime`, `heap`, `transitions`, `events`, `watchdog_resets`, `polls`,
+  `latency`). All pollers/watchdog stop on `onPause`; 60 s idle backoff cuts poll rate.
+- Added `McuHudView`: hardware-layer Canvas arc-reactor HUD with concentrated bloom,
+  broken crosshair, corner brackets, sparse rings, tri-arc + hex lattice, audio-reactive
+  spectrum ring and waveform strip, `PWR` battery readout, and live `MK VII` (cyan) /
+  `MK LV` (gold) theming. Visual grammar inspired by
+  `mahueck/J.A.R.V.I.S.-Mk.-LV-AI-Assistant` (CC BY-NC 4.0; no code/assets copied).
+- Added self-echo guard (TTS stop before mic capture), speaking-cadence orb animation,
+  non-destructive `data-jarvis-theme` CSS overlay in the WebView HUD, System telemetry
+  console + Theme/MCU reset actions, `mcu://` deep links, and
+  `getMcuTelemetry` / `resetMcu` / `setMcuTheme` JS bridges.
+- Rebuilt, signed, installed, and launched v1.1.0 (versionCode 2, ~85 KB); verified
+  live `/api/status`, `/api/health`, `/api/chat` polling from the app.

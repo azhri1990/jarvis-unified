@@ -15,6 +15,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -55,7 +56,8 @@ public class MainActivity extends Activity implements
         VoicePanel.Callback,
         SystemPanel.Callback,
         VoiceRecorder.Listener,
-        TtsEngine.Listener {
+        TtsEngine.Listener,
+        JarvisFsm.Listener {
 
     private static final int TAB_DECK = 0, TAB_CHAT = 1, TAB_VOICE = 2, TAB_HUD = 3, TAB_SYSTEM = 4;
     private static final String[] TAB_NAMES = {"Deck", "Chat", "Voice", "HUD", "System"};
@@ -65,6 +67,11 @@ public class MainActivity extends Activity implements
     private static final String CHANNEL_ID = "jarvis_deck";
 
     private Prefs prefs;
+    private JarvisFsm fsm;
+    private int batteryPct = -1;
+    private long lastInteractionMs = System.currentTimeMillis();
+    private int statusTick = 0;
+    private int healthTick = 0;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newFixedThreadPool(3, r -> {
         Thread t = new Thread(r, "jarvis-io");
@@ -89,21 +96,35 @@ public class MainActivity extends Activity implements
     private VoiceRecorder recorder;
     private ValueCallback<Uri[]> fileChooserCallback;
     private Runnable pendingMicRunnable;
+    private long speakPulseStarted = 0L;
+    private final Runnable speakPulse = new Runnable() {
+        @Override
+        public void run() {
+            if (speakPulseStarted == 0L) return;
+            double t = (System.currentTimeMillis() - speakPulseStarted) / 120.0;
+            float lv = (float) (0.22 + 0.22 * Math.abs(Math.sin(t)));
+            if (voicePanel != null) voicePanel.setLevel(lv);
+            ui.postDelayed(this, 90L);
+        }
+    };
 
     private int currentTab = TAB_DECK;
     private final AtomicBoolean chatBusy = new AtomicBoolean(false);
     private final AtomicBoolean dictateMode = new AtomicBoolean(false);
     private volatile JSONObject lastHealth;
     private volatile JSONObject lastStatus;
-    private volatile boolean online = false;
     private volatile long lastLatency = -1;
-    private volatile String orbState = "idle";
-    private volatile String orbDetail = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = new Prefs(this);
+        try {
+            BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+            if (bm != null) batteryPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        } catch (Exception ignored) {
+        }
+        fsm = new JarvisFsm(this);
         recorder = new VoiceRecorder();
         tts = new TtsEngine(this, this);
 
@@ -114,7 +135,7 @@ public class MainActivity extends Activity implements
         header.setBackgroundColor(UiKit.col(this, R.color.bg_bar));
         header.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8));
         LinearLayout headCol = UiKit.col(this);
-        TextView appName = UiKit.tv(this, "J.A.R.V.I.S.", 15f, UiKit.col(this, R.color.cyan));
+        TextView appName = UiKit.tv(this, "J.A.R.V.I.S. // MARK VII", 14.5f, UiKit.col(this, R.color.mcu_holo));
         appName.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         headerUrl = UiKit.tv(this, prefs.url(), 10.5f, UiKit.col(this, R.color.muted));
         headerUrl.setSingleLine(true);
@@ -148,6 +169,7 @@ public class MainActivity extends Activity implements
 
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v1.1.0 · MCU core online");
         handleIntent(getIntent());
         refreshHealth();
     }
@@ -165,11 +187,15 @@ public class MainActivity extends Activity implements
         stopPolling();
         if (hud != null) hud.onPauseWebView();
         if (recorder.isRecording()) recorder.cancel();
+        speakPulseStarted = 0L;
+        ui.removeCallbacks(speakPulse);
     }
 
     @Override
     protected void onDestroy() {
         stopPolling();
+        speakPulseStarted = 0L;
+        ui.removeCallbacks(speakPulse);
         recorder.release();
         tts.shutdown();
         if (hud != null) hud.destroy();
@@ -230,6 +256,7 @@ public class MainActivity extends Activity implements
         } else if (requestCode == REQ_MIC_PERMISSION) {
             pendingMicRunnable = null;
             voicePanel().setStatus("Microphone permission denied", "error");
+            fsm.dispatch(JarvisFsm.Event.FAULT, "RECORD_AUDIO denied");
             UiKit.toast(this, "RECORD_AUDIO permission denied");
         }
     }
@@ -266,6 +293,7 @@ public class MainActivity extends Activity implements
         switch (idx) {
             case TAB_DECK:
                 deckPanel = new DeckPanel(this, this);
+                deckPanel.getOrb().setTheme(prefs.theme());
                 v = deckPanel.getView();
                 break;
             case TAB_CHAT:
@@ -274,6 +302,7 @@ public class MainActivity extends Activity implements
                 break;
             case TAB_VOICE:
                 voicePanel = new VoicePanel(this, this);
+                voicePanel.getOrb().setTheme(prefs.theme());
                 v = voicePanel.getView();
                 break;
             case TAB_HUD:
@@ -317,7 +346,7 @@ public class MainActivity extends Activity implements
         return hud;
     }
 
-    // ---- Polling & status ----
+    // ---- MCU polling, watchdog & state ----
 
     private void startPolling() {
         stopPolling();
@@ -328,6 +357,7 @@ public class MainActivity extends Activity implements
         });
         poller.scheduleWithFixedDelay(this::refreshStatus, 0, 5, TimeUnit.SECONDS);
         poller.scheduleWithFixedDelay(this::refreshHealth, 3, 15, TimeUnit.SECONDS);
+        poller.scheduleWithFixedDelay(() -> fsm.checkWatchdog(), 1, 2, TimeUnit.SECONDS);
     }
 
     private void stopPolling() {
@@ -337,18 +367,18 @@ public class MainActivity extends Activity implements
         }
     }
 
+    private boolean idleBackoff(int tick) {
+        // After 60s without interaction, halve/third poll frequency to save battery.
+        return System.currentTimeMillis() - lastInteractionMs > 60000L && (tick % 3 != 0);
+    }
+
     private void refreshStatus() {
+        if (idleBackoff(++statusTick)) return;
         io.execute(() -> {
             HttpApi.Result r = HttpApi.get(prefs.url(), "api/status", 4000);
             if (r.ok()) {
                 try {
-                    JSONObject obj = new JSONObject(r.body);
-                    lastStatus = obj;
-                    JSONObject orb = obj.optJSONObject("orb");
-                    if (orb != null) {
-                        orbState = orb.optString("state", "idle");
-                        orbDetail = orb.optString("detail", "");
-                    }
+                    lastStatus = new JSONObject(r.body);
                     ui.post(this::updatePanels);
                 } catch (Exception ignored) {
                 }
@@ -357,6 +387,7 @@ public class MainActivity extends Activity implements
     }
 
     private void refreshHealth() {
+        if (idleBackoff(++healthTick)) return;
         io.execute(() -> {
             HttpApi.Result r = HttpApi.get(prefs.url(), "api/health", 6000);
             boolean ok = r.ok();
@@ -370,23 +401,17 @@ public class MainActivity extends Activity implements
                 }
             }
             final JSONObject health = ok ? parsed : null;
-            final boolean isOnline = ok;
+            final boolean isOk = ok;
             final long ms = r.ms;
             final String summary = r.summary();
             ui.post(() -> {
-                online = isOnline;
                 lastLatency = ms;
                 if (health != null) {
                     lastHealth = health;
                     prefs.saveHealthJson(health.toString());
-                    JSONObject orb = health.optJSONObject("orb");
-                    if (orb != null) {
-                        orbState = orb.optString("state", "idle");
-                        orbDetail = orb.optString("detail", "");
-                    }
                 }
-                prefs.recordHealth(isOnline, summary, ms);
-                updatePanels();
+                prefs.recordHealth(isOk, summary, ms);
+                fsm.heartbeat(isOk, ms, isOk ? "loopback nominal · " + ms + "ms" : "server unreachable · " + summary);
                 if (hud != null && hud.getWebView() != null && hud.getWebView().getUrl() == null) {
                     hud.loadHome();
                 }
@@ -394,24 +419,68 @@ public class MainActivity extends Activity implements
         });
     }
 
-    private void updatePanels() {
-        String label = online ? "ONLINE" : "OFFLINE";
-        int color = online ? UiKit.col(this, R.color.ok) : UiKit.col(this, R.color.err);
-        headerStatus.setText(online ? "ONLINE · " + lastLatency + "ms" : "OFFLINE");
+    @Override
+    public void onState(JarvisFsm.Snapshot s) {
+        final boolean up = s.online;
+        int color = s.state == JarvisFsm.State.FAULT ? UiKit.col(this, R.color.mcu_red)
+            : s.state == JarvisFsm.State.OFFLINE ? UiKit.col(this, R.color.mcu_gold)
+            : s.state == JarvisFsm.State.IDLE ? UiKit.col(this, R.color.ok)
+            : UiKit.col(this, R.color.cyan);
+        headerStatus.setText(s.state.name() + (up ? " · " + lastLatency + "ms" : " · OFFLINE"));
         headerStatus.setTextColor(color);
-        headerUrl.setText(prefs.url() + (online ? "" : " (unreachable)"));
-        if (deckPanel != null) deckPanel.update(online, lastHealth, lastStatus, tts.getVoiceSummary());
+        headerUrl.setText(prefs.url() + (up ? "" : " (unreachable)"));
+        if (voicePanel != null) {
+            if (!recorder.isRecording()) {
+                voicePanel.setStatus(s.detail.length() > 0 ? s.detail : "Ready · tap to speak", s.mode());
+            }
+            voicePanel.getOrb().setPower(batteryPct);
+        }
+        updatePanels();
+    }
+
+    @Override
+    public void onFault(String reason) {
+        vibrate(45);
+        UiKit.toast(this, "MCU fault: " + reason);
+    }
+
+    private void updatePanels() {
+        JarvisFsm.Snapshot s = fsm.snapshot();
+        if (deckPanel != null) deckPanel.update(s, fsm.isOnline(), lastHealth, lastStatus, tts.getVoiceSummary(), batteryPct);
         if (systemPanel != null) updateSystemPanel();
     }
 
     private void updateSystemPanel() {
         if (systemPanel == null) return;
-        String diag = "server=" + prefs.url() + "\nonline=" + online + " · latency=" + lastLatency + "ms"
-                + "\norb=" + orbState + " · " + orbDetail
+        JarvisFsm.Snapshot s = fsm.snapshot();
+        String diag = "server=" + prefs.url() + "\nstate=" + s.state + " · online=" + s.online
+                + " · latency=" + lastLatency + "ms"
+                + "\ncore=" + s.detail
                 + "\ntts=" + tts.getVoiceSummary()
                 + "\nmic=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? "granted" : "denied")
                 + "\nversion=" + appVersion();
-        systemPanel.update(diag, prefs.savedServersJson(), prefs.lastHealthJson());
+        String mcu = fsm.telemetry().toJson(appVersion()) + "\n-- trace --\n" + s.trace;
+        systemPanel.update(diag, prefs.savedServersJson(), prefs.lastHealthJson(), mcu, prefs.theme());
+    }
+
+    @Override
+    public String mcuTheme() {
+        return prefs.theme();
+    }
+
+    private void applyMcuTheme() {
+        String t = prefs.theme();
+        if (deckPanel != null) deckPanel.getOrb().setTheme(t);
+        if (voicePanel != null) voicePanel.getOrb().setTheme(t);
+        if (hud != null) hud.applyTheme();
+        updateSystemPanel();
+        UiKit.toast(this, "HUD theme: " + ("mklv".equals(t) ? "Mark LV (gold)" : "Mark VII (cyan)"));
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        lastInteractionMs = System.currentTimeMillis();
+        return super.dispatchTouchEvent(ev);
     }
 
     // ---- Panels callbacks ----
@@ -457,8 +526,11 @@ public class MainActivity extends Activity implements
     @Override
     public void onSystemAction(String action) {
         switch (action) {
-            case "refresh": refreshHealth(); refreshStatus(); break;
+            case "refresh": refreshHealth(); refreshStatus(); fsm.checkWatchdog(); break;
             case "selfheal": runSelfHeal(); break;
+            case "mcu-reset": fsm.reset(); UiKit.toast(this, "MCU core reset"); break;
+            case "theme": prefs.setTheme("mk7".equals(prefs.theme()) ? "mklv" : "mk7"); applyMcuTheme(); break;
+            case "fix": fixConnection(); break;
             case "docs": showDocsDialog(); break;
             case "copy-start": copyText("Start command", START_CMD, true); break;
             case "open-termux": openTermuxApp(); break;
@@ -518,6 +590,7 @@ public class MainActivity extends Activity implements
         }
         final String msg = text.trim();
         final String ag = agent == null ? "jarvis" : agent;
+        fsm.dispatch(JarvisFsm.Event.CHAT_SEND, ag + " · " + msg.substring(0, Math.min(80, msg.length())));
         chatPanel().appendMessage("user", msg, ag);
         chatPanel().setSending(true, "JARVIS is thinking…");
         io.execute(() -> {
@@ -551,6 +624,7 @@ public class MainActivity extends Activity implements
                 chatPanel().setSending(false, "");
                 chatPanel().appendMessage("assistant", finalReply, finalMeta);
                 if (prefs.autoSpeak() && prefs.ttsEnabled()) tts.speak(finalReply, 1.0f);
+                else fsm.dispatch(JarvisFsm.Event.TTS_DONE, "chat reply ready");
             });
         });
     }
@@ -571,10 +645,11 @@ public class MainActivity extends Activity implements
     }
 
     private void startMicCapture() {
-        tts.stop();
+        tts.stop(); // self-echo guard: never capture JARVIS's own speech
+        fsm.dispatch(JarvisFsm.Event.MIC_START, "self-echo guard · PCM16 16kHz · adaptive VAD");
         voicePanel().setRecording(true);
         voicePanel().setStatus("Listening… auto-stops on silence", "listening");
-        vibrate(35);
+        vibrate(18);
         recorder.start(this);
     }
 
@@ -590,12 +665,14 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onAudioCancelled() {
+        fsm.dispatch(JarvisFsm.Event.MIC_CANCEL, "capture cancelled");
         voicePanel().setStatus("Recording cancelled", "idle");
         voicePanel().setLevel(0f);
     }
 
     @Override
     public void onAudioError(String message) {
+        fsm.dispatch(JarvisFsm.Event.FAULT, "mic: " + message);
         voicePanel().setStatus("Mic error: " + message, "error");
         voicePanel().setLevel(0f);
         UiKit.toast(this, "Mic error: " + message);
@@ -605,11 +682,14 @@ public class MainActivity extends Activity implements
     public void onAudioReady(byte[] wav, int sampleRate, long durationMs, boolean autoStopped) {
         voicePanel().setLevel(0f);
         if (wav == null || wav.length < 1024) {
+            fsm.dispatch(JarvisFsm.Event.MIC_CANCEL, "capture too short");
             voicePanel().setStatus("Too short — tap to speak again", "idle");
             return;
         }
         final boolean dictate = dictateMode.getAndSet(false);
         voicePanel().setDictating(false);
+        fsm.dispatch(JarvisFsm.Event.MIC_AUDIO,
+            "WAV " + (wav.length / 1024) + "KB · " + durationMs + "ms" + (autoStopped ? " · VAD stop" : ""));
         voicePanel().setStatus("Transcribing with Hex…", "working");
         final int rate = sampleRate;
         io.execute(() -> {
@@ -638,10 +718,13 @@ public class MainActivity extends Activity implements
             final String finalStatus = r.summary();
             ui.post(() -> {
                 if (!finalOk) {
+                    fsm.dispatch(JarvisFsm.Event.STT_FAIL, "voice: " + finalStatus);
                     voicePanel().setStatus("Voice error: " + finalStatus, "error");
                     voicePanel().setTranscript(finalTranscript);
                     return;
                 }
+                fsm.dispatch(JarvisFsm.Event.STT_DONE,
+                    (dictate ? "dictation" : "turn") + " · " + finalTranscript.length() + " chars");
                 voicePanel().setStatus("Done · tap to speak again", "idle");
                 voicePanel().setTranscript(finalTranscript.length() > 0 ? finalTranscript : "(no speech detected)");
                 if (dictate) {
@@ -656,6 +739,8 @@ public class MainActivity extends Activity implements
                 chatPanel().appendMessage("assistant", finalReply, "voice");
                 if (prefs.ttsEnabled() && prefs.autoSpeak() && finalReply.length() > 0) {
                     tts.speak(finalReply, 1.0f);
+                } else {
+                    fsm.dispatch(JarvisFsm.Event.TTS_DONE, "voice turn complete");
                 }
             });
         });
@@ -663,10 +748,21 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onTtsSpeaking(boolean speaking) {
+        fsm.dispatch(speaking ? JarvisFsm.Event.TTS_START : JarvisFsm.Event.TTS_DONE,
+            speaking ? "speaking reply" : "speech complete");
         if (speaking) {
+            speakPulseStarted = System.currentTimeMillis();
+            ui.removeCallbacks(speakPulse);
+            ui.post(speakPulse);
             voicePanel().setStatus("Speaking…", "speaking");
-        } else if (!recorder.isRecording()) {
-            voicePanel().setStatus(online ? "Ready · tap to speak" : "Offline · tap to speak", online ? "idle" : "offline");
+        } else {
+            speakPulseStarted = 0L;
+            ui.removeCallbacks(speakPulse);
+            if (voicePanel != null) voicePanel.setLevel(0f);
+        }
+        if (!speaking && !recorder.isRecording()) {
+            voicePanel().setStatus(fsm.isOnline() ? "Ready · tap to speak" : "Offline · tap to speak",
+                fsm.isOnline() ? "idle" : "offline");
         }
     }
 
@@ -738,7 +834,7 @@ public class MainActivity extends Activity implements
         if (intent == null || intent.getData() == null) return;
         Uri uri = intent.getData();
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.US);
-        if (scheme.equals("agentdeck") || scheme.equals("jarvis")) {
+        if (scheme.equals("agentdeck") || scheme.equals("jarvis") || scheme.equals("mcu")) {
             handleAgentUri(uri);
         }
     }
@@ -809,6 +905,23 @@ public class MainActivity extends Activity implements
                     break;
                 case "system":
                     selectTab(TAB_SYSTEM);
+                    break;
+                case "reset":
+                case "mcu-reset":
+                    fsm.reset();
+                    UiKit.toast(this, "MCU core reset");
+                    break;
+                case "state":
+                    JarvisFsm.Snapshot s = fsm.snapshot();
+                    showTextDialog("MCU state", s.state + " · " + s.detail + "\n" + s.trace);
+                    break;
+                case "diag":
+                case "telemetry":
+                    showTextDialog("MCU telemetry", fsm.telemetry().toJson(appVersion()) + "\n-- trace --\n" + fsm.snapshot().trace);
+                    break;
+                case "theme":
+                    prefs.setTheme("mk7".equals(prefs.theme()) ? "mklv" : "mk7");
+                    applyMcuTheme();
                     break;
                 case "speak":
                     tts.speak(uri.getQueryParameter("text"), 1.0f);
@@ -1003,10 +1116,13 @@ public class MainActivity extends Activity implements
             o.put("app", "com.ironjarvis.deck");
             o.put("version", appVersion());
             o.put("server_url", prefs.url());
-            o.put("online", online);
+            JarvisFsm.Snapshot s = fsm.snapshot();
+            o.put("online", s.online);
             o.put("latency_ms", lastLatency);
-            o.put("orb_state", orbState);
-            o.put("orb_detail", orbDetail);
+            o.put("mcu_state", s.state.name());
+            o.put("mcu_transitions", s.transitions);
+            o.put("orb_state", s.mode());
+            o.put("orb_detail", s.detail);
             o.put("tts", tts.getVoiceSummary());
             o.put("last_status", prefs.lastStatusLine());
             o.put("last_error", prefs.lastError());
@@ -1105,7 +1221,10 @@ public class MainActivity extends Activity implements
     @Override public String bridgeStatusLine() { return prefs.lastStatusLine(); }
     @Override public String bridgeSavedServers() { return prefs.savedServersJson(); }
     @Override public String bridgeDiagnostics() { return buildDiagnosticsJson(); }
-    @Override public boolean bridgeIsOnline() { return online; }
+    @Override public boolean bridgeIsOnline() { return fsm.isOnline(); }
+    @Override public String bridgeGetMcuTelemetry() { return fsm.telemetry().toJson(appVersion()); }
+    @Override public void bridgeResetMcu() { ui.post(() -> { fsm.reset(); UiKit.toast(this, "MCU core reset"); }); }
+    @Override public void bridgeSetMcuTheme(String theme) { ui.post(() -> { prefs.setTheme(theme); applyMcuTheme(); }); }
     @Override public void bridgeCopyText(String text) { copyText("JARVIS", text, false); }
     @Override public void bridgeShareText(String title, String text) { shareText(title, text); }
     @Override public void bridgeSpeak(String text, float rate) { tts.speak(text, rate); }
@@ -1140,10 +1259,22 @@ public class MainActivity extends Activity implements
     @Override public void bridgeSetStatus(String s) { ui.post(() -> UiKit.toast(this, s)); }
     @Override public void bridgeSetOrbState(String state, String detail) {
         ui.post(() -> {
-            orbState = state;
-            orbDetail = detail;
-            deckPanel().getOrb().setMode(state);
-            voicePanel().getOrb().setMode(state);
+            String s = state == null ? "idle" : state.toLowerCase(Locale.US);
+            JarvisFsm.Event ev;
+            switch (s) {
+                case "listening": ev = JarvisFsm.Event.MIC_START; break;
+                case "working":
+                case "thinking":
+                case "reasoning":
+                case "searching": ev = JarvisFsm.Event.CHAT_SEND; break;
+                case "transcribing": ev = JarvisFsm.Event.MIC_AUDIO; break;
+                case "speaking": ev = JarvisFsm.Event.TTS_START; break;
+                case "error":
+                case "fault": ev = JarvisFsm.Event.FAULT; break;
+                case "offline": ev = JarvisFsm.Event.SERVER_OFFLINE; break;
+                default: ev = JarvisFsm.Event.TTS_DONE; break;
+            }
+            fsm.dispatch(ev, detail);
         });
     }
     @Override public void bridgeStartVoice() { ui.post(() -> { selectTab(TAB_VOICE); toggleMic(); }); }

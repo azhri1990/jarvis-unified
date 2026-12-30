@@ -37,6 +37,7 @@ public final class HudWebView {
         void onHudLoadState(boolean loading, String message);
         void onRenderProcessRecovered();
         JarvisBridge.Host bridgeHost();
+        String mcuTheme();
     }
 
     private final Context ctx;
@@ -164,6 +165,7 @@ public final class HudWebView {
                     callbacks.onHudLoadState(false, "offline page");
                 } else {
                     stripLabel.setText("HUD · " + currentUrl);
+                    injectMcuTheme(view);
                     callbacks.onHudLoadState(false, "loaded");
                 }
             }
@@ -334,6 +336,43 @@ public final class HudWebView {
 
     public void destroy() {
         destroyWebViewOnly();
+    }
+
+    /** Non-destructive Mark VII / Mark LV cinematic accent overlay. Idempotent. */
+    private void injectMcuTheme(WebView view) {
+        String css = ":root[data-jarvis-theme='mk7']{--jarvis-pri:#00E5FF;--jarvis-acc:#FFC34D}"
+            + ":root[data-jarvis-theme='mklv']{--jarvis-pri:#FFC34D;--jarvis-acc:#00E5FF}"
+            + "body{--jarvis-cyan:var(--jarvis-pri);--jarvis-gold:var(--jarvis-acc)}"
+            + "#jarvis-mcu-theme{position:fixed;inset:0;pointer-events:none;z-index:9999;"
+            + "box-shadow:inset 0 0 0 1px rgba(0,229,255,.14),inset 0 0 52px rgba(0,229,255,.05)}"
+            + "#jarvis-mcu-theme:before,#jarvis-mcu-theme:after{content:'';position:absolute;width:26px;height:26px;"
+            + "border:2px solid var(--jarvis-gold);opacity:.55}"
+            + "#jarvis-mcu-theme:before{top:12px;left:12px;border-right:0;border-bottom:0}"
+            + "#jarvis-mcu-theme:after{bottom:12px;right:12px;border-left:0;border-top:0}"
+            + "#jarvis-mcu-theme>i{position:absolute;left:0;right:0;height:1px;background:var(--jarvis-pri);opacity:.10;"
+            + "animation:jarvis-scan 9s linear infinite}"
+            + "@keyframes jarvis-scan{from{top:0}to{top:100%}}";
+        String js = "(function(){document.documentElement.setAttribute('data-jarvis-theme',"
+            + JSONObject.quote(callbacks.mcuTheme()) + ");"
+            + "if(document.getElementById('jarvis-mcu-theme'))return;"
+            + "var s=document.createElement('style');s.id='jarvis-mcu-style';"
+            + "var d=document.createElement('div');d.id='jarvis-mcu-theme';"
+            + "d.appendChild(document.createElement('i'));"
+            + "s.textContent=" + JSONObject.quote(css) + ";"
+            + "document.head.appendChild(s);document.body.appendChild(d);})();";
+        try {
+            view.evaluateJavascript(js, null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void applyTheme() {
+        if (web == null) return;
+        try {
+            web.evaluateJavascript("document.documentElement.setAttribute('data-jarvis-theme',"
+                + JSONObject.quote(callbacks.mcuTheme()) + ");", null);
+        } catch (Exception ignored) {
+        }
     }
 
     private static String htmlEscape(String s) {

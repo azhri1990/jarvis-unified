@@ -26,6 +26,9 @@ public final class JarvisBridge {
         String bridgeStatusLine();
         String bridgeSavedServers();
         String bridgeDiagnostics();
+        String bridgeGetMcuTelemetry();
+        void bridgeResetMcu();
+        void bridgeSetMcuTheme(String theme);
         boolean bridgeIsOnline();
         void bridgeCopyText(String text);
         void bridgeShareText(String title, String text);
@@ -137,6 +140,21 @@ public final class JarvisBridge {
     @JavascriptInterface
     public String localDiagnosticsSnapshot() {
         return safeStr(host.bridgeDiagnostics(), "{}");
+    }
+
+    @JavascriptInterface
+    public String getMcuTelemetry() {
+        return safeStr(host.bridgeGetMcuTelemetry(), "{}");
+    }
+
+    @JavascriptInterface
+    public void resetMcu() {
+        try { host.bridgeResetMcu(); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void setMcuTheme(String theme) {
+        try { host.bridgeSetMcuTheme(safeStr(theme, "mk7")); } catch (Exception ignored) {}
     }
 
     @JavascriptInterface
