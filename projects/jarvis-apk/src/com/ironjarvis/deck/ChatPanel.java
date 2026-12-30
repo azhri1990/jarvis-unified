@@ -53,7 +53,7 @@ public final class ChatPanel {
         root.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 10), UiKit.dp(ctx, 12), UiKit.dp(ctx, 10));
 
         LinearLayout top = UiKit.row(ctx);
-        TextView title = UiKit.tv(ctx, "J.A.R.V.I.S. // ULTRON", 15.5f, UiKit.col(ctx, R.color.cyan_soft));
+        TextView title = UiKit.tv(ctx, "J.A.R.V.I.S. UNIFIED CORE", 15.5f, UiKit.col(ctx, R.color.cyan_soft));
         title.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -87,7 +87,7 @@ public final class ChatPanel {
             {"Self-heal", "Run a self-heal summary and explain any degraded services."},
             {"Rebuild map", "Summarize REBUILD-MAP for the current stack."},
             {"OmniRoute", "Check OmniRoute status and what recovery command applies."},
-            {"Briefing", "Brief me on what JARVIS, ULTRON, Hex, and OpenCode are doing."},
+            {"Briefing", "Brief me on what JARVIS, TACTICAL CORE, Hex, and OpenCode are doing."},
             {"Plan", "Break this task into a clear step-by-step plan and tell me the first action."},
             {"Recall", "recall"}
         };
@@ -162,7 +162,7 @@ public final class ChatPanel {
     }
 
     public String getAgent() {
-        return "jarvis"; // unified core; ULTRON is a tactical register, not a separate agent
+        return "jarvis"; // unified core; TACTICAL CORE is a tactical register, not a separate agent
     }
 
     public String getMode() {
@@ -170,8 +170,8 @@ public final class ChatPanel {
     }
 
     public void setAgent(String register) {
-        // Compatibility: "ultron" selects the tactical register of the unified core.
-        if ("ultron".equalsIgnoreCase(register)) {
+        // Compatibility: "tactical" selects the tactical register of the unified core.
+        if ("tactical".equalsIgnoreCase(register)) {
             modeIdx = MODES.length - 1;
         } else {
             modeIdx = 0;
@@ -184,9 +184,9 @@ public final class ChatPanel {
         String mode = MODES[modeIdx];
         modeBtn.setText(mode.toUpperCase());
         boolean tactical = "tactical".equals(mode);
-        agentPill.setText(tactical ? "ULTRON" : "JARVIS");
+        agentPill.setText(tactical ? "TACTICAL CORE" : "JARVIS");
         agentPill.setTextColor(tactical ? UiKit.col(ctx, R.color.mcu_red) : UiKit.col(ctx, R.color.cyan));
-        UiKit.toast(ctx, tactical ? "ULTRON tactical register" : "JARVIS composed · " + mode);
+        UiKit.toast(ctx, tactical ? "TACTICAL CORE · defensive register" : "JARVIS composed · " + mode);
     }
 
     public void focusInput() {

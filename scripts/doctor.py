@@ -49,7 +49,7 @@ def main() -> int:
         ok &= check(True, "Thinking Orbs package installed", f"@yogesharc/thinking-orbs@{ver}")
     else:
         ok &= check(False, "Thinking Orbs package installed", "run npm install in ui/")
-    for agent in ("jarvis", "ultron"):
+    for agent in ("jarvis", "tactical"):
         ok &= check((ROOT / "agents" / f"{agent}.md").is_file(), f"agent profile present: {agent}")
     launcher = Path("/usr/local/bin/iron-jarvis")
     if launcher.exists() or launcher.is_symlink():
@@ -62,7 +62,7 @@ def main() -> int:
         warn("iron-jarvis launcher not installed", "run scripts/install.sh")
 
     for cfgdir in ("/root/.config/opencode/agents", "/root/.larpcode/xdg/config/opencode/agents"):
-        for agent in ("jarvis", "ultron"):
+        for agent in ("jarvis", "tactical"):
             p = Path(cfgdir) / f"{agent}.md"
             if p.is_symlink():
                 print(f"[PASS] profile linked: {p} -> {os.path.realpath(str(p))}")
@@ -95,7 +95,7 @@ def main() -> int:
         ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
     except Exception as e:
         ok &= check(False, "Thinking Orbs bundle served", str(e))
-    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.3.0.apk"
+    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.8.2.apk"
     if apk.is_file():
         sz = apk.stat().st_size
         ok &= check(sz == 111308, "APK exact size", f"{sz:,} bytes ({sz / 1024:.1f} KiB)")
@@ -151,8 +151,10 @@ def main() -> int:
         ok &= check(idx.get("ok") is True and idx.get("engine") == "rrf-5" and len(idx.get("hits", [])) > 0,
                     "V3Code-inspired RRF-5 hybrid index", f"{idx.get('files', 0)} files indexed, 5 signals")
         smap = json.loads(urllib.request.urlopen(base + "/api/stack/map", timeout=3).read())
-        ok &= check("ULTRON" in str(smap.get("identity", "")) and smap.get("policy", {}).get("unified_core") is True,
-                    "J.A.R.V.I.S. // ULTRON unified core", str(smap.get("identity", "")))
+        policy = smap.get("policy", {})
+        ok &= check("J.A.R.V.I.S." in str(smap.get("identity", "")) and "UNIFIED CORE" in str(smap.get("identity", ""))
+                    and policy.get("unified_core") is True and bool(policy.get("tactical_role")),
+                    "J.A.R.V.I.S. UNIFIED CORE (tactical register intact)", str(smap.get("identity", "")))
         ctx = json.loads(urllib.request.urlopen(base + "/api/context?q=call_gateway_stream", timeout=4).read())
         ok &= check(len(ctx.get("context_bridge", [])) > 0,
                     "V3Code-inspired Context Bridge", f"{len(ctx.get('context_bridge', []))} real signatures")

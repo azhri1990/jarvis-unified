@@ -1,6 +1,6 @@
 # Iron JARVIS — Unified Stack
 
-One deduplicated, self-contained stack that merges **JARVIS + ULTRON + Iron Man HUD +
+One deduplicated, self-contained stack that merges **JARVIS + TACTICAL CORE + Iron Man HUD +
 Thinking Orbs + Termux + OpenCode/larpcode + iCode MCP + OmniRoute** into a single runnable
 project installed in iCode.
 
@@ -8,9 +8,9 @@ project installed in iCode.
 - **HUD / API server:** `http://127.0.0.1:8099` (matches the JARVIS Android APK's default)
 - **Launcher:** `iron-jarvis` → `/usr/local/bin/iron-jarvis`
 - **Model gateway:** OmniRoute `http://127.0.0.1:20128` (single canonical provider)
-- **Unified identity:** `J.A.R.V.I.S. // ULTRON` — one canonical core (`agents/jarvis.md`;
-  `agents/ultron.md` is a symlink alias) with composed JARVIS and tactical ULTRON registers,
-  selected via `mode: tactical` or `agent: ultron` (research: `docs/ULTRON-RESEARCH.md`).
+- **Unified identity:** `J.A.R.V.I.S. UNIFIED CORE` — one canonical core (`agents/jarvis.md`;
+  `agents/tactical.md` is a symlink alias) with composed JARVIS and cold tactical registers,
+  selected via `mode: tactical` or `agent: tactical` (research: `docs/TACTICAL-RESEARCH.md`).
 - **Agent runtime:** larpcode `serve` (canonical; live port discovered via `/proc`, configured fallback `:33429`) + OpenCode CLI/server (`serve`, discovered dynamically, fallback `:39715`)
 - **Phone / MCP plane:** iCode agentd (`--port 0`, ephemeral), iCode MCP `:33609`
 - **Local STT:** Hex `3.9.1` (signed Linux ARM64 CLI) with `Parakeet Unified English`
@@ -25,14 +25,14 @@ iron-jarvis start       # start HUD + API on 127.0.0.1:8099
 iron-jarvis status      # process + /api/health JSON
 iron-jarvis doctor      # install and service diagnostics
 iron-jarvis chat "status report"
-iron-jarvis chat --agent ultron "audit exposed ports"
+iron-jarvis chat --agent tactical "audit exposed ports"
 iron-jarvis transcribe /path/to/audio.wav
 iron-jarvis stop
 ```
 
 ### Android APK — JARVIS Deck
 
-`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.3.0, 111,308 bytes / 108.7 KiB, pure
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.8.2, 111,308 bytes / 108.7 KiB, pure
 framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
 provides an MCU-style deterministic FSM core (`JarvisFsm`) with watchdog + telemetry, a
 cinematic Mark VII / Mark LV arc-reactor HUD (`McuHudView`) with audio-reactive spectrum
@@ -42,11 +42,13 @@ prompt-template Skill Forge with reviewable evolution (`/api/skills`, `/api/skil
 and an explicit safety policy (`/api/policy`), native Deck/Chat/Voice/System tabs, a
 persistent non-reloading WebView HUD tab with Thinking Orbs, local Hex WAV voice turns,
 `Locale.UK` TTS with self-echo guard, `agentdeck://` / `jarvis://` / `mcu://` deep links,
-and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces.
+and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces. Deck and HUD are fused
+into one persistent WebView surface; the native app bar hides on the Deck tab and returns
+via the right-edge `‹` handle.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-3.3.0.apk
+# signed APK: dist/JarvisDeck-3.8.2.apk
 ```
 
 Streaming SSE chat + STOP/barge-in (`/api/chat/stream`, `/api/stop`), interactive T2/T3
@@ -86,7 +88,7 @@ return the unified SPA; primary views live at `/`, `/chat.html`, `/voice.html`,
 ├── bin/iron-jarvis            # CLI: start/stop/restart/status/doctor/chat/transcribe/logs
 ├── config/stack.json          # canonical ports, service URLs, STT, orb mapping, roots
 ├── agents/jarvis.md           # JARVIS primary agent profile
-├── agents/ultron.md           # ULTRON security/autonomy subagent profile
+├── agents/tactical.md           # TACTICAL CORE security/autonomy subagent profile
 ├── ui/index.html              # Iron Man HUD (SPA for all APK pages)
 ├── ui/hud.css, ui/hud.js      # HUD styling + Thinking Orbs state rendering
 ├── ui/node_modules/@yogesharc/thinking-orbs  # official package v0.1.2
@@ -151,10 +153,10 @@ unreachable.
 
 Canonical profiles live in `agents/` and are symlinked into:
 
-- `/root/.config/opencode/agents/{jarvis,ultron}.md`
-- `/root/.larpcode/xdg/config/opencode/agents/{jarvis,ultron}.md`
+- `/root/.config/opencode/agents/{jarvis,tactical}.md`
+- `/root/.larpcode/xdg/config/opencode/agents/{jarvis,tactical}.md`
 
-Use JARVIS as the primary assistant; delegate security/monitoring work to the ULTRON
+Use JARVIS as the primary assistant; delegate security/monitoring work to the TACTICAL CORE
 subagent. Both inherit the session model; no duplicate provider config is created.
 
 ## Local STT (Hex)
@@ -211,4 +213,4 @@ it in a `finally` block; audio is never logged or retained. Audio larger than
   of the originals are in `state/backups/`. Running services pick this up on
   their next config reload/restart.
 - Agent discovery verified live in both OpenCode `:39715` and larpcode `:33429`:
-  `jarvis` (primary) and `ultron` (subagent).
+  `jarvis` (primary) and `tactical` (defensive register).

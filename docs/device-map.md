@@ -28,10 +28,10 @@ canonical stack listeners remain the six ports above.
 
 - Stack root: `/workspace/iron-jarvis`
 - Config: `/workspace/iron-jarvis/config/stack.json`
-- Agents: `/workspace/iron-jarvis/agents/{jarvis,ultron}.md`
+- Agents: `/workspace/iron-jarvis/agents/{jarvis,tactical}.md`
 - Symlinked profiles:
-  - `/root/.config/opencode/agents/{jarvis,ultron}.md`
-  - `/root/.larpcode/xdg/config/opencode/agents/{jarvis,ultron}.md`
+  - `/root/.config/opencode/agents/{jarvis,tactical}.md`
+  - `/root/.larpcode/xdg/config/opencode/agents/{jarvis,tactical}.md`
 - Canonical MCP configs: `/root/.antigem_bridge/larpcode/{opencode.json,mcp_servers.json}`
 - Deduplicated bridge symlinks: `/root/.antigem_bridge/opencode/{opencode.json,mcp_servers.json}`
 - HUD: `/workspace/iron-jarvis/ui/`

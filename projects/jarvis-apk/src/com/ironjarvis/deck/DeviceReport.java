@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Environment;
+import android.os.StatFs;
+import android.telephony.TelephonyManager;
 import android.view.Display;
 import android.view.WindowManager;
 
@@ -44,16 +47,28 @@ public final class DeviceReport {
     }
 
     public void sampleCpu() {
-        sampleBattery();
+        try { sampleBattery(); } catch (Exception ignored) {}
         long[] cur = readCpuJiffies();
         if (cur != null && lastCpuTotal > 0) {
             long dTot = cur[0] - lastCpuTotal;
             long dIdle = cur[1] - lastCpuIdle;
-            if (dTot > 0) cpuPct = Math.max(0f, Math.min(100f, 100f * (1f - (float) dIdle / dTot)));
+            if (dTot > 0) {
+                float pct = 100f * (1f - (float) dIdle / dTot);
+                if (Float.isFinite(pct)) cpuPct = Math.max(0f, Math.min(100f, pct));
+            }
         }
         if (cur != null) {
             lastCpuTotal = cur[0];
             lastCpuIdle = cur[1];
+        }
+        if (!(cpuPct >= 0f)) {
+            try (BufferedReader r = new BufferedReader(new FileReader("/proc/loadavg"))) {
+                String[] p = r.readLine().trim().split("\\s+");
+                int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+                float loadPct = 100f * Float.parseFloat(p[0]) / cores;
+                if (Float.isFinite(loadPct)) cpuPct = Math.max(0f, Math.min(100f, loadPct));
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -69,7 +84,7 @@ public final class DeviceReport {
             o.put("server_latency_ms", latencyMs);
             o.put("display_hz", Math.round(refreshHz));
             o.put("orb_fps", Math.round(orbFps));
-            o.put("cpu_pct", cpuPct >= 0 ? Math.round(cpuPct * 10) / 10f : JSONObject.NULL);
+            o.put("cpu_pct", cpuPct >= 0f && Float.isFinite(cpuPct) ? Math.round(cpuPct * 10) / 10f : JSONObject.NULL);
             o.put("battery_pct", batteryPct());
             o.put("temp_c", batteryTempC());
             o.put("ram_free_mb", ramFreeMb());
@@ -159,6 +174,96 @@ public final class DeviceReport {
             return mi;
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /** Compact home-tab device telemetry: counts and levels only, never message/call content. */
+    public String telemetryJson() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("call_state", callState());
+            o.put("call_active", "OFFHOOK".equals(callState()) || "RINGING".equals(callState()));
+            o.put("message_notifications", JarvisNotificationCounter.messageCount());
+            o.put("notification_count", JarvisNotificationCounter.totalCount());
+            o.put("notification_access", JarvisNotificationCounter.isBound());
+            o.put("battery_pct", batteryPct());
+            o.put("battery_charging", charging());
+            o.put("cpu_pct", cpuPct >= 0f && Float.isFinite(cpuPct) ? Math.round(cpuPct * 10) / 10f : JSONObject.NULL);
+            o.put("ram_free_mb", ramFreeMb());
+            o.put("ram_total_mb", ramTotalMb());
+            o.put("ram_used_mb", ramTotalMb() >= 0 && ramFreeMb() >= 0 ? ramTotalMb() - ramFreeMb() : -1L);
+            o.put("gpu_busy_pct", gpuBusyPct());
+            o.put("gpu_name", gpuName());
+            o.put("heap_used_mb", (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024L * 1024L));
+            o.put("heap_max_mb", Runtime.getRuntime().maxMemory() / (1024L * 1024L));
+            long[] storage = storageMb();
+            o.put("storage_free_mb", storage[0]);
+            o.put("storage_total_mb", storage[1]);
+            o.put("privacy", "counts and levels only · no call numbers, notification bodies, or message text");
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"error\":\"" + e.getMessage() + "\"}";
+        }
+    }
+
+    private String callState() {
+        try {
+            TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm == null) return "n/a";
+            switch (tm.getCallState()) {
+                case TelephonyManager.CALL_STATE_RINGING: return "RINGING";
+                case TelephonyManager.CALL_STATE_OFFHOOK: return "IN CALL";
+                default: return "IDLE";
+            }
+        } catch (Exception e) {
+            return "n/a";
+        }
+    }
+
+    private boolean charging() {
+        try {
+            Intent sticky = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (sticky == null) return false;
+            int status = sticky.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            return status == BatteryManager.BATTERY_STATUS_CHARGING
+                || status == BatteryManager.BATTERY_STATUS_FULL;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Qualcomm KGSL GPU busy percentage when world-readable; null otherwise (honest, no synthesis). */
+    private Object gpuBusyPct() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/sys/class/kgsl/kgsl-3d0/gpubusy"))) {
+            String line = r.readLine();
+            if (line == null) return JSONObject.NULL;
+            String[] p = line.trim().split("\\s+");
+            if (p.length < 2) return JSONObject.NULL;
+            double busy = Double.parseDouble(p[0]), total = Double.parseDouble(p[1]);
+            if (total <= 0) return JSONObject.NULL;
+            return Math.round(100d * busy / total * 10d) / 10d;
+        } catch (Exception e) {
+            return JSONObject.NULL;
+        }
+    }
+
+    private String gpuName() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/sys/class/kgsl/kgsl-3d0/gpu_model"))) {
+            String line = r.readLine();
+            if (line != null && line.trim().length() > 0) return line.trim();
+        } catch (Exception ignored) {
+        }
+        String hw = Build.HARDWARE;
+        return hw == null || hw.length() == 0 ? "n/a" : hw;
+    }
+
+    private long[] storageMb() {
+        try {
+            StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
+            long block = sf.getBlockSizeLong(), avail = sf.getAvailableBlocksLong(), total = sf.getBlockCountLong();
+            return new long[]{(avail * block) / (1024L * 1024L), (total * block) / (1024L * 1024L)};
+        } catch (Exception e) {
+            return new long[]{-1L, -1L};
         }
     }
 

@@ -38,6 +38,7 @@ public final class HudWebView {
         void onRenderProcessRecovered();
         JarvisBridge.Host bridgeHost();
         String mcuTheme();
+        void onTabRequest(String tab);
     }
 
     private final Context ctx;
@@ -137,6 +138,17 @@ public final class HudWebView {
                         || (baseHost != null && host.equals(baseHost));
                     if (!localHost) {
                         callbacks.onOpenExternal(uri.toString());
+                        return true;
+                    }
+                    String p = uri.getPath() == null ? "" : uri.getPath();
+                    String tab = null;
+                    if ("/chat.html".equals(p)) tab = "chat";
+                    else if ("/voice.html".equals(p)) tab = "voice";
+                    else if ("/selfhealstatus.html".equals(p)) tab = "system";
+                    else if ("/docs.html".equals(p)) tab = "docs";
+                    else if ("/settings.html".equals(p)) tab = "settings";
+                    if (tab != null) {
+                        callbacks.onTabRequest(tab);
                         return true;
                     }
                     offlinePageActive = false;
@@ -371,6 +383,22 @@ public final class HudWebView {
         try {
             web.evaluateJavascript("document.documentElement.setAttribute('data-jarvis-theme',"
                 + JSONObject.quote(callbacks.mcuTheme()) + ");", null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Re-run the single HUD device-telemetry consumer after a permission grant. */
+    public void reloadTelemetry() {
+        if (web == null) return;
+        try { web.evaluateJavascript("refreshDeviceTelemetry()", null); } catch (Exception ignored) {}
+    }
+
+    /** Sync Focus mode with the HUD power-save animation throttle. */
+    public void applyFocus(boolean on) {
+        if (web == null) return;
+        try {
+            web.evaluateJavascript("document.body.classList.toggle('mcu-powersave',"
+                + on + ");localStorage.setItem('jarvis_hud_powersave'," + JSONObject.quote(on ? "1" : "0") + ");", null);
         } catch (Exception ignored) {
         }
     }

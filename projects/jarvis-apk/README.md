@@ -93,7 +93,7 @@ and verification. The final APK lands in `dist/JarvisDeck-1.0.0.apk` and is copi
 | Tab | What it does |
 | --- | --- |
 | **Deck** | Native hardware-accelerated Thinking Orb, live service pills, Hex STT/TTS summary, quick actions |
-| **Chat** | Native message bubbles synced with `/api/chat`, `jarvis`/`ultron` agent toggle, quick prompts |
+| **Chat** | Native message bubbles synced with `/api/chat`, `jarvis`/`tactical` agent toggle, quick prompts |
 | **Voice** | `AudioRecord` PCM16 WAV mic with adaptive voice-activity auto-stop, `/api/voice/turn`, British `Locale.UK` TTS |
 | **HUD** | Persistent WebView of `http://127.0.0.1:8099/` with Thinking Orbs; lazy-created on first open, never reloads on tab switches, self-heals on render-process-gone |
 | **System** | Health/self-heal reports, docs viewer, saved servers, diagnostics copy/share, web data reset |

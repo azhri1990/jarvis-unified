@@ -51,7 +51,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class MainActivity extends Activity implements
         JarvisBridge.Host,
         HudWebView.Callbacks,
-        DeckPanel.Callback,
         ChatPanel.Callback,
         VoicePanel.Callback,
         SystemPanel.Callback,
@@ -59,9 +58,11 @@ public class MainActivity extends Activity implements
         TtsEngine.Listener,
         JarvisFsm.Listener {
 
-    private static final int TAB_DECK = 0, TAB_CHAT = 1, TAB_VOICE = 2, TAB_HUD = 3, TAB_SYSTEM = 4;
-    private static final String[] TAB_NAMES = {"Deck", "Chat", "Voice", "HUD", "System"};
+    // Deck and HUD are fused into one canonical WebView surface (persistent, non-reloading).
+    private static final int TAB_DECK = 0, TAB_CHAT = 1, TAB_VOICE = 2, TAB_SYSTEM = 3;
+    private static final String[] TAB_NAMES = {"Deck", "Chat", "Voice", "System"};
     private static final int REQ_MIC_PERMISSION = 2001;
+    private static final int REQ_PHONE_PERMISSION = 2003;
     private static final int REQ_FILE_CHOOSER = 2002;
     private static final String START_CMD = "cd /workspace/iron-jarvis && ./bin/iron-jarvis start";
     private static final String CHANNEL_ID = "jarvis_deck";
@@ -81,13 +82,14 @@ public class MainActivity extends Activity implements
     private ScheduledExecutorService poller;
 
     private LinearLayout rootView;
+    private LinearLayout headerBar;
+    private LinearLayout navBar;
     private FrameLayout contentPane;
+    private boolean deckChromeVisible = false;
     private TextView headerUrl;
     private TextView headerStatus;
-    private final Button[] navButtons = new Button[5];
-    private final View[] tabViews = new View[5];
-
-    private DeckPanel deckPanel;
+    private final Button[] navButtons = new Button[4];
+    private final View[] tabViews = new View[4];
     private ChatPanel chatPanel;
     private VoicePanel voicePanel;
     private SystemPanel systemPanel;
@@ -138,6 +140,7 @@ public class MainActivity extends Activity implements
         root.setBackgroundColor(UiKit.col(this, R.color.bg_deep));
 
         LinearLayout header = UiKit.row(this);
+        headerBar = header;
         header.setBackgroundColor(UiKit.col(this, R.color.bg_bar));
         header.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8));
         LinearLayout headCol = UiKit.col(this);
@@ -159,9 +162,10 @@ public class MainActivity extends Activity implements
         contentPane = content;
 
         LinearLayout nav = UiKit.row(this);
+        navBar = nav;
         nav.setBackgroundColor(UiKit.col(this, R.color.bg_bar));
         nav.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 4), UiKit.dp(this, 2), UiKit.dp(this, 4));
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < TAB_NAMES.length; i++) {
             final int idx = i;
             boolean micFab = (i == TAB_VOICE);
             Button b = UiKit.btn(this, micFab ? "◉" : TAB_NAMES[i],
@@ -190,7 +194,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. // ULTRON Unified Core v3.3.0 · MCU animations");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. UNIFIED CORE v3.8.2 · device telemetry");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();
@@ -239,6 +243,7 @@ public class MainActivity extends Activity implements
             selectTab(TAB_DECK);
             return;
         }
+        if (hud != null && hud.goBack()) return;
         super.onBackPressed();
     }
 
@@ -280,18 +285,38 @@ public class MainActivity extends Activity implements
             voicePanel().setStatus("Microphone permission denied", "error");
             fsm.dispatch(JarvisFsm.Event.FAULT, "RECORD_AUDIO denied");
             UiKit.toast(this, "RECORD_AUDIO permission denied");
+        } else if (requestCode == REQ_PHONE_PERMISSION) {
+            if (hud != null) hud.reloadTelemetry();
         }
     }
 
     // ---- Tab management ----
 
+    /** Hide native chrome on the fused Deck/HUD tab so the HUD fills the homescreen. */
+    private void setDeckChrome(boolean visible) {
+        deckChromeVisible = visible;
+        if (headerBar != null) headerBar.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (navBar != null) navBar.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    public void onTabRequest(String tab) {
+        if ("chat".equalsIgnoreCase(tab)) selectTab(TAB_CHAT);
+        else if ("voice".equalsIgnoreCase(tab) || "mic".equalsIgnoreCase(tab)) selectTab(TAB_VOICE);
+        else if ("system".equalsIgnoreCase(tab) || "selfheal".equalsIgnoreCase(tab)) selectTab(TAB_SYSTEM);
+        else if ("docs".equalsIgnoreCase(tab)) showDocsDialog();
+        else if ("settings".equalsIgnoreCase(tab)) showServerDialog();
+        else selectTab(TAB_DECK);
+    }
+
     private void selectTab(int idx) {
         currentTab = idx;
+        setDeckChrome(idx != TAB_DECK);
         contentPane.removeAllViews();
         View v = tabView(idx);
         contentPane.addView(v, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < TAB_NAMES.length; i++) {
             boolean active = i == idx;
             if (i == TAB_VOICE) {
                 navButtons[i].setTextColor(UiKit.col(this, R.color.bg_deep));
@@ -303,7 +328,7 @@ public class MainActivity extends Activity implements
         if (idx == TAB_DECK) updatePanels();
         if (idx == TAB_CHAT) syncChatHistory(false);
         if (idx == TAB_SYSTEM) updateSystemPanel();
-        if (idx == TAB_HUD) {
+        if (idx == TAB_DECK) {
             HudWebView h = getHud();
             if (h.getWebView() != null && (h.getWebView().getUrl() == null || h.getWebView().getUrl().length() == 0)) {
                 h.loadHome(); // first open only: attached before load, never reloads on tab switches
@@ -318,10 +343,7 @@ public class MainActivity extends Activity implements
         View v;
         switch (idx) {
             case TAB_DECK:
-                deckPanel = new DeckPanel(this, this);
-                deckPanel.getOrb().setTheme(prefs.theme());
-                deckPanel.getOrb().setFrozen(focusMode);
-                v = deckPanel.getView();
+                v = getHud().getView(); // merged Deck/HUD surface
                 break;
             case TAB_CHAT:
                 chatPanel = new ChatPanel(this, this);
@@ -333,25 +355,16 @@ public class MainActivity extends Activity implements
                 voicePanel.getOrb().setFrozen(focusMode);
                 v = voicePanel.getView();
                 break;
-            case TAB_HUD:
-                v = getHud().getView();
-                break;
             case TAB_SYSTEM:
                 systemPanel = new SystemPanel(this, this);
                 v = systemPanel.getView();
                 break;
             default:
-                deckPanel = new DeckPanel(this, this);
-                v = deckPanel.getView();
+                v = getHud().getView();
                 break;
         }
         tabViews[idx] = v;
         return v;
-    }
-
-    private DeckPanel deckPanel() {
-        if (deckPanel == null) tabView(TAB_DECK);
-        return deckPanel;
     }
 
     private ChatPanel chatPanel() {
@@ -443,7 +456,7 @@ public class MainActivity extends Activity implements
     }
 
     private float orbFps() {
-        float a = deckPanel != null ? deckPanel.getOrb().getFps() : 0f;
+        float a = 0f; // Deck HUD orb renders inside the persistent WebView
         float b = voicePanel != null ? voicePanel.getOrb().getFps() : 0f;
         return Math.max(a, b);
     }
@@ -455,7 +468,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(on);
         if (beacon != null) beacon.setVisibility(on ? View.VISIBLE : View.GONE);
         if (dock != null) dock.setVisibility(View.GONE);
-        if (deckPanel != null) deckPanel.getOrb().setFrozen(on);
+        if (hud != null) hud.applyFocus(on);
         if (voicePanel != null) voicePanel.getOrb().setFrozen(on);
         tts.stop();
         startPolling();
@@ -492,9 +505,7 @@ public class MainActivity extends Activity implements
             if (!r.ok()) return;
             try {
                 final JSONObject w = new JSONObject(r.body);
-                ui.post(() -> {
-                    if (deckPanel != null) deckPanel.setWeather(w);
-                });
+                // Weather card is rendered by the merged Deck/HUD WebView.
             } catch (Exception ignored) {
             }
         });
@@ -586,7 +597,7 @@ public class MainActivity extends Activity implements
 
     private void updatePanels() {
         JarvisFsm.Snapshot s = fsm.snapshot();
-        if (deckPanel != null) deckPanel.update(s, fsm.isOnline(), lastHealth, lastStatus, tts.getVoiceSummary(), batteryPct);
+        // Deck/HUD surface is owned by HudWebView; header + FSM state stay canonical here.
         if (systemPanel != null) updateSystemPanel();
     }
 
@@ -611,7 +622,6 @@ public class MainActivity extends Activity implements
 
     private void applyMcuTheme() {
         String t = prefs.theme();
-        if (deckPanel != null) deckPanel.getOrb().setTheme(t);
         if (voicePanel != null) voicePanel.getOrb().setTheme(t);
         if (hud != null) hud.applyTheme();
         updateSystemPanel();
@@ -625,33 +635,6 @@ public class MainActivity extends Activity implements
     }
 
     // ---- Panels callbacks ----
-
-    @Override
-    public void onDeckAction(String action) {
-        switch (action) {
-            case "refresh": refreshHealth(); refreshStatus(); break;
-            case "speak": selectTab(TAB_VOICE); toggleMic(); break;
-            case "chat": selectTab(TAB_CHAT); chatPanel().focusInput(); break;
-            case "hud": selectTab(TAB_HUD); break;
-            case "selfheal": runSelfHeal(); break;
-            case "briefing": fetchTextDialog("Tactical briefing", "api/briefing", 6000); break;
-            case "index": showIndexDialog(); break;
-            case "cyber": fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
-            case "stack-map": fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
-            case "draft": showDraftForm(); break;
-            case "undo": fetchPostDialog("Undo", "api/undo", "{}"); break;
-            case "audit": fetchTextDialog("Action audit trail", "api/audit?limit=50", 6000); break;
-            case "approvals": showApprovalsDialog(); break;
-            case "tasks": showTasksDialog(); break;
-            case "memories": fetchTextDialog("Memory core", "api/memory", 6000); break;
-            case "language": cycleLanguage(); break;
-            case "system": selectTab(TAB_SYSTEM); break;
-            case "fix": fixConnection(); break;
-            case "settings": showServerDialog(); break;
-            case "docs": showDocsDialog(); break;
-            default: break;
-        }
-    }
 
     @Override
     public void onChatSend(String agent, String text) {
@@ -1054,7 +1037,7 @@ public class MainActivity extends Activity implements
                     UiKit.toast(this, "Rechecking server health…");
                     break;
                 case "reload-hud":
-                    selectTab(TAB_HUD);
+                    selectTab(TAB_DECK);
                     getHud().reloadHome();
                     break;
                 case "local-help":
@@ -1084,7 +1067,7 @@ public class MainActivity extends Activity implements
                 case "hud":
                 case "home":
                 case "":
-                    selectTab(TAB_HUD);
+                    selectTab(TAB_DECK);
                     break;
                 case "system":
                     selectTab(TAB_SYSTEM);
@@ -1203,7 +1186,7 @@ public class MainActivity extends Activity implements
 
     private void showDocsDialog() {
         String[] docs = {"README", "REBUILD-MAP", "architecture", "CHANGELOG", "device-map",
-            "gap-analysis", "ultron-research"};
+            "gap-analysis", "tactical-research"};
         new AlertDialog.Builder(this)
                 .setTitle("Stack docs")
                 .setItems(docs, (d, which) -> fetchDoc(docs[which]))
@@ -1670,7 +1653,7 @@ public class MainActivity extends Activity implements
                 .setTitle("Quick actions")
                 .setItems(items, (d, which) -> {
                     switch (which) {
-                        case 0: selectTab(TAB_HUD); break;
+                        case 0: selectTab(TAB_DECK); break;
                         case 1: selectTab(TAB_VOICE); toggleMic(); break;
                         case 2: selectTab(TAB_CHAT); chatPanel().focusInput(); break;
                         case 3: runSelfHeal(); break;
@@ -1887,6 +1870,7 @@ public class MainActivity extends Activity implements
     @Override public String bridgeGetDeviceReport() { return deviceReport.toJson(
         appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
         orbFps(), true, tts.isReady()); }
+    @Override public String bridgeGetDeviceTelemetry() { return deviceReport.telemetryJson(); }
     @Override public void bridgeSetFocusMode(boolean on) { ui.post(() -> setFocusMode(on, false)); }
     @Override public boolean bridgeIsFocusMode() { return focusMode; }
     @Override public String bridgeSearchIndex(String query) {
@@ -1902,6 +1886,25 @@ public class MainActivity extends Activity implements
     @Override public String bridgeGetDesk() { return blockingApi("GET", "api/desk", null).body; }
     @Override public void bridgeSetTtsLanguage(String tag) {
         ui.post(() -> { prefs.setTtsLanguage(tag); tts.setLanguage(tag); });
+    }
+    @Override public void bridgeToggleChrome() { ui.post(() -> setDeckChrome(!deckChromeVisible)); }
+    @Override public boolean bridgeIsChromeVisible() { return deckChromeVisible; }
+    @Override public void bridgeRequestCallPermission() {
+        ui.post(() -> {
+            if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, REQ_PHONE_PERMISSION);
+            } else if (hud != null) hud.reloadTelemetry();
+        });
+    }
+    @Override public void bridgeOpenNotificationSettings() {
+        ui.post(() -> {
+            try {
+                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+            } catch (Exception e) {
+                try { startActivity(new Intent("android.settings.NOTIFICATION_SETTINGS")); }
+                catch (Exception ignored) {}
+            }
+        });
     }
     @Override public String bridgeAddDeskTask(String text) {
         try { JSONObject o = new JSONObject(); o.put("text", text);
@@ -1956,7 +1959,7 @@ public class MainActivity extends Activity implements
     @Override public void bridgeOpenUrl(String url) { ui.post(() -> onOpenExternal(url)); }
     @Override public void bridgeOpenTab(String name) {
         ui.post(() -> {
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < TAB_NAMES.length; i++) {
                 if (TAB_NAMES[i].equalsIgnoreCase(name)) {
                     selectTab(i);
                     return;

@@ -53,7 +53,7 @@ until the Termux host restarts it with `bash /sdcard/Download/termux-config/jarv
 | Dual-engine embeddings + Tree-sitter chunks + LSP dependency graph + RRF (`Beast`) | Medium | Our `/api/index` is TF-IDF + lexical + path only; no semantic vectors or AST/LSP graph |
 | Context Bridge (compiler diagnostics / type signatures) | Medium | Agents get file snippets, not live compiler truth |
 | Compiler-validated multi-file Turbo Draft | Medium | Our `/api/draft` appends reviewable markdown notes with backup, not code diffs |
-| ACP host / multi-agent switching mid-task | Low | We route `jarvis` / `ultron` through one gateway; no Claude/Codex/Copilot ACP host |
+| ACP host / multi-agent switching mid-task | Low | We route `jarvis` / `tactical` through one gateway; no Claude/Codex/Copilot ACP host |
 | Worktrees, parallel subagents, token wallet | Low | Avoided to stay single-owner and lightweight; iCode MCP supplies tools |
 
 ### 3. MCU HUD & conversation (vs ankitjha67, jarvis_ai, jarvis-aio, openclaw-jarvis-ui)

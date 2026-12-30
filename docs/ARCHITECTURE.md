@@ -48,7 +48,7 @@ The older `deck.agent.app` remains installed with its own signature and is not o
              │ state bus (/api/state)                        │ /v1/chat/completions
              │                                               │
   ┌──────────┴──────────┐                        ┌───────────┴─────────┐
-  │ agents/jarvis.md    │                        │ agents/ultron.md    │
+  │ agents/jarvis.md    │                        │ agents/tactical.md    │
   │ primary assistant   │                        │ security subagent   │
   └─────────────────────┘                        └─────────────────────┘
              │                                               │
@@ -106,7 +106,7 @@ manifests remain read-only in shared storage rather than duplicated into the sta
 ## Responsibilities
 
 - **JARVIS** — user-facing assistant, HUD, chat, wake/voice surface.
-- **ULTRON** — security/autonomy subagent profile; no separate runtime.
+- **TACTICAL CORE** — security/autonomy subagent profile; no separate runtime.
 - **Iron Man** — HUD visual style only (cyan/gold glass panels, reticles, scanlines).
 - **Thinking Orbs** — visual agent-state indicator; state bus maps stack states to orb states.
 - **Termux** — Android terminal host; `runtime/termux/env.sh` provides CLI helpers without secrets.

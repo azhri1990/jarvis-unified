@@ -23,6 +23,7 @@ SKIP_DIRS = {
     "projects/jarvis-apk/build", "projects/jarvis-apk/dist",
     "projects/jarvis-apk/keystore", "projects/android-control-plane",
     "projects/freefall", "projects/open-skydive", "projects/joyride",
+    "projects/harness2",
 }
 ALLOWED_EXT = {".py", ".js", ".css", ".html", ".md", ".json", ".java", ".sh", ".xml"}
 TOKEN_RE = re.compile(r"[A-Za-z0-9_]{2,}")

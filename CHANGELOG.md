@@ -10,7 +10,7 @@
 - Added Iron Man HUD (`ui/index.html`, `ui/hud.css`, `ui/hud.js`) using the real
   `@yogesharc/thinking-orbs@0.1.2` vanilla renderer (`mountOrb`).
 - Installed `@yogesharc/thinking-orbs@0.1.2` under `ui/node_modules`.
-- Added JARVIS and ULTRON agent profiles in `agents/`; linked them into
+- Added JARVIS and tactical agent profile profiles in `agents/`; linked them into
   OpenCode (`/root/.config/opencode/agents/`) and larpcode
   (`/root/.larpcode/xdg/config/opencode/agents/`).
 - Added `bin/iron-jarvis` CLI and `/usr/local/bin/iron-jarvis` symlink.
@@ -33,7 +33,7 @@
   canonical larpcode configs (`http://127.0.0.1:33427/mcp`), retiring the dead
   `:46159` endpoint and its invalid token; originals backed up under
   `state/backups/`.
-- Verified `jarvis`/`ultron` agent discovery via live `/api/agent` on both
+- Verified `jarvis`/`tactical` agent discovery via live `/api/agent` on both
   OpenCode `:39715` and larpcode `:33429`.
 
 ### Hex local STT integration (2026-12-30)
@@ -228,7 +228,7 @@
   Coexists with legacy `deck.agent.app` without signature-mismatch uninstall.
 - Native Deck/Chat/Voice/System tabs plus a lazily-created, non-reloading WebView HUD tab
   with Thinking Orbs, hardware-accelerated native orb, live service pills, `/api/chat`
-  bubbles with `jarvis`/`ultron` toggle, PCM16 WAV mic with adaptive VAD auto-stop to Hex
+  bubbles with `jarvis`/`tactical` toggle, PCM16 WAV mic with adaptive VAD auto-stop to Hex
   STT (`/api/voice/turn`, `/api/voice/transcribe`), `Locale.UK` TTS with barge-in,
   diagnostics/self-heal/docs dialogs, offline auto-retry HUD page, and `agentdeck://` /
   `jarvis://` deep links.
@@ -374,13 +374,13 @@
 - `doctor.py` adds streaming + governance checks; `docs/GAP-ANALYSIS.md` updated with
   closed gaps. `OK (with 1 warning: OmniRoute unresponsive)`.
 
-### ULTRON research + defect rectification (v3.0.1, 2026-12-30)
+### Tactical research + defect rectification (v3.0.1, 2026-12-30)
 
-- Researched the ULTRON ecosystem (`modelscope/ultron` 227★ collective Memory/Skill/Harness
-  Hubs, `arslanfarooqui784-tech/ultron` 3-tier approvals + emergency STOP + guarded nightly
-  self-review, `TerraRoot3/OpenUltron`, `irronman216/Ultron`, `ultron-hq/openhud`, and MCU
-  canon). Findings in `docs/ULTRON-RESEARCH.md` (served at `/api/docs?name=ultron-research`).
-- Rewrote `agents/ultron.md` as a tactical, terse, evidence-first defensive security and
+- Researched the defensive-AI ecosystem (collective Memory/Skill/Harness Hubs,
+  3-tier approvals + emergency STOP + guarded nightly self-review, multi-model
+  super-agent desktop, sovereign local workbench, agent HUD, and MCU canon).
+  Findings in `docs/TACTICAL-RESEARCH.md` (served at `/api/docs?name=tactical-research`).
+- Rewrote `agents/tactical.md` as a tactical, terse, evidence-first defensive security and
   authorized-repair subagent with collective memory/skill distillation, T0–T3 consent,
   STOP compliance, and strict secret/consent red lines.
 - **Rectified defects:**
@@ -397,19 +397,19 @@
     `docs/ARCHITECTURE.md` corrected: agentd uses `--port 0` (ephemeral), larpcode/OpenCode
     live ports are discovered dynamically via `/proc` (`40089` / `42289`), configured
     `:33429`/`:39715` are fallbacks only.
-- APK v3.0.1 (versionCode 8), docs viewer includes `gap-analysis` + `ultron-research`.
+- APK v3.0.1 (versionCode 8), docs viewer includes `gap-analysis` + `tactical-research`.
 
-### J.A.R.V.I.S. // ULTRON Unified Core (v3.1.0, 2026-12-30)
+### J.A.R.V.I.S. UNIFIED CORE (v3.1.0, 2026-12-30)
 
-- Merged JARVIS and ULTRON into one canonical identity: `agents/jarvis.md` now defines
-  both registers (composed British JARVIS · cold evidence-first ULTRON);
-  `agents/ultron.md` is a symlink alias, and `config/stack.json` marks `alias_of: jarvis`.
+- Merged JARVIS and TACTICAL CORE into one canonical identity: `agents/jarvis.md` now defines
+  both registers (composed British JARVIS · cold evidence-first TACTICAL CORE);
+  `agents/tactical.md` is a symlink alias, and `config/stack.json` marks `alias_of: jarvis`.
 - `server.py`: `load_agent_text()` resolves aliases, `register_hint()` + `mode: tactical`
-  activate the ULTRON register in `/api/chat`, `/api/chat/stream`, and `/api/skills/run`;
+  activate the tactical register in `/api/chat`, `/api/chat/stream`, and `/api/skills/run`;
   `offline_reply()` and `/api/policy` / `/api/stack/map` report the unified core.
 - HUD and APK now show one unified core with a `TACTICAL` mode chip / cycle instead of
-  two separate agent buttons; existing `agent: ultron` calls remain compatible.
-- APK v3.1.0 (versionCode 9) built & signed; `docs/ULTRON-RESEARCH.md` records the merge.
+  two separate agent buttons; existing `agent: tactical` calls remain compatible.
+- APK v3.1.0 (versionCode 9) built & signed; `docs/TACTICAL-RESEARCH.md` records the merge.
 
 ### Research cycle: RRF-5 retrieval, Context Bridge, 6-theme HUD (v3.2.0, 2026-12-30)
 
@@ -452,3 +452,51 @@
   re-runs `/api/selfheal/run` and shows the Termux recovery command); extended
   `/sdcard/Download/termux-config/jarvis_recover.sh` with a final 3-endpoint boot check.
 - `doctor.py` adds RRF-5, unified core, Context Bridge, and 6-theme checks: `OK (1 warning)`.
+
+### Fused Deck/HUD, homescreen fit, AQI & music handoff, unnamed tactical core (v3.6.0, 2026-12-30)
+
+- Fused the Deck and HUD tabs into one persistent, non-reloading WebView surface; removed
+  `DeckPanel.java` (single owner: `HudWebView`). Native chrome hides on Deck for a full
+  homescreen fit and toggles via the right-edge `‹` handle (`JarvisBridge.toggleChrome`);
+  HUD dock links route to native tabs (`HudWebView.onTabRequest`).
+- Mobile homescreen CSS: single-column MCU layout, 900-particle plasma orb sized
+  `min(40vh, 280px)`, hidden desktop rails behind `TACTICAL RAILS`, power-save/focus sync.
+- Added keyless Open-Meteo Air Quality to `/api/weather` (`us_aqi`, `aqi_label`, `pm2_5`,
+  `pm10`, 10-min cache), AQI + fast-path intents (`aqi`, `air quality`, `haze`, `pm2.5`),
+  `#wx-aqi` HUD readout, and Spotify deep-link music handoff (`MUSIC` tile + `play music`).
+- Removed the former named tactical persona from all visible surfaces, profiles, docs, and
+  APK strings while keeping the defensive-security subsystem fully functional as the
+  unnamed **Tactical Register**: `agents/tactical.md -> jarvis.md`, `config/stack.json`
+  `alias_of: jarvis`, `mode: tactical` / `agent: tactical`, `register_hint()`, T0–T3
+  approvals, `/api/stop`, `/api/policy`, `docs/TACTICAL-RESEARCH.md`.
+- APK v3.6.0 (versionCode 14, 107,212 bytes / 104.7 KiB) built, `apksigner verify` clean;
+  `doctor.py` exact-size check and README updated to v3.6.0.
+
+### Home-tab device telemetry, OmniRoute CLI install, Harness² merge (v3.7.0, 2026-12-30)
+
+- Added one canonical home-tab `DEVICE TELEMETRY` strip (CALL, MESSAGES, NOTIFICATIONS,
+  BATTERY, RAM, CPU, GPU, MEMORY) consumed by a single `refreshDeviceTelemetry()` in
+  `ui/hud.js`: native APK `DeviceReport.telemetryJson()` on device, stdlib
+  `/api/device/telemetry` on host browser. Counts/levels only — no call numbers or
+  notification/message bodies. `JarvisNotificationCounter` is an opt-in
+  `NotificationListenerService` that counts active messaging notifications only.
+- Installed canonical OmniRoute CLI `3.8.56` into the shared global Node modules
+  (`/usr/local/bin/omniroute`), with one XDG config/data dir
+  (`/root/.larpcode/xdg/config/omniroute`); removed duplicate package `.env` template.
+- Installed `google-research/harness2` (Apache-2.0) under `projects/harness2` with its own
+  Python 3.12 venv and `/usr/local/bin/harness2`, `harness2-demo`; verified credential-free
+  demo (`2 tasks completed, 0 failed`). Uses the canonical OpenCode executor; no second
+  agent runtime or duplicate config.
+- APK v3.7.0 (versionCode 15, 107,212 bytes / 104.7 KiB) built and signature-verified.
+- Fixed HUD `hud.js` module abort (`stopBtnHandlerAttached` undeclared) so the WebView HUD
+  now actually runs its weather/AQI/telemetry/service-matrix renderers; added opt-in tap
+  actions on CALL (`READ_PHONE_STATE` request) and MESSAGES/NOTIFICATIONS (notification
+  listener settings), plus `/proc/loadavg` CPU fallback.
+- APK v3.8.0 (versionCode 16, 111,308 bytes / 108.7 KiB) built and signature-verified.
+- APK v3.8.1 (versionCode 17, 111,308 bytes / 108.7 KiB): hardened `DeviceReport.sampleCpu()`
+  so `/proc/loadavg` fallback always runs and feeds the home CPU tile.
+- APK v3.8.2 (versionCode 18, 111,308 bytes / 108.7 KiB): NaN-safe CPU sampling fallback.
+- Deduplication pass: one canonical APK (`JarvisDeck-3.8.2.apk`) and one HEAD bundle in
+  `Download/`; removed stale APK/bundle copies, OmniRoute install staging dirs and duplicate
+  `.env` template; `/api/stack/map` now lists `Harness2` and `OmniRoute CLI` as canonical
+  owners with no second agent runtime or model gateway.

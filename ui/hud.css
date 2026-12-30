@@ -245,7 +245,7 @@ main {
 }
 .agent-chip small { font-family: var(--sans); font-size: 10px; letter-spacing: 0; color: var(--muted); }
 .agent-chip.jarvis:hover { border-color: var(--cyan); box-shadow: 0 0 18px rgba(63, 216, 255, 0.25); }
-.agent-chip.ultron:hover { border-color: var(--red); box-shadow: 0 0 18px rgba(255, 77, 109, 0.25); }
+.agent-chip.tactical:hover { border-color: var(--red); box-shadow: 0 0 18px rgba(255, 77, 109, 0.25); }
 .quiz-links, .quick-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .mini-link {
   font-family: var(--mono);
@@ -325,7 +325,7 @@ main {
 .msg { max-width: 88%; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
 .msg.user { align-self: flex-end; background: rgba(63, 216, 255, 0.14); border: 1px solid rgba(63, 216, 255, 0.35); }
 .msg.assistant { align-self: flex-start; background: rgba(10, 24, 42, 0.9); border: 1px solid var(--line); }
-.msg.assistant.ultron { border-color: rgba(255, 77, 109, 0.45); }
+.msg.assistant.tactical { border-color: rgba(255, 77, 109, 0.45); }
 .msg.assistant.degraded { border-color: rgba(245, 185, 66, 0.45); }
 .msg-meta { display: block; margin-top: 6px; font-family: var(--mono); font-size: 8px; letter-spacing: 0.08em; color: var(--muted); }
 .chat-form { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(80, 200, 255, 0.14); }
@@ -805,6 +805,66 @@ footer.footer { bottom: 62px; }
 .mcu-badge.low { color: var(--cyan); }
 @keyframes mcu-badge-glow { 0%,100% { opacity: .75; } 50% { opacity: 1; text-shadow: 0 0 8px currentColor; } }
 body.mcu-powersave .orb-state, body.mcu-powersave .mcu-bar-fill, body.mcu-powersave .mcu-badge { animation: none !important; }
+
+/* ── Device telemetry tiles (call / message / battery / RAM / CPU / GPU / memory) ── */
+.mcu-device-panel { padding: 10px 12px; }
+.mcu-device-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px;
+}
+.mcu-device-grid > div {
+  background: rgba(63, 216, 255, 0.06); border: 1px solid rgba(63, 216, 255, 0.16);
+  border-radius: 8px; padding: 6px 5px; text-align: center; min-width: 0;
+}
+.mcu-device-grid small {
+  display: block; font-family: var(--mono); font-size: 8px; letter-spacing: .1em;
+  color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mcu-device-grid b {
+  display: block; margin-top: 3px; font-family: var(--mono); font-size: 11px;
+  color: var(--cyan-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (max-width: 759px) {
+  .mcu-device-panel { padding: 8px 10px; }
+  .mcu-device-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .mcu-device-grid small { font-size: 7px; }
+  .mcu-device-grid b { font-size: 10px; }
+}
+
+/* ── Mobile homescreen fit (single full-screen MCU view) ──────────────── */
+.mcu-edge-handle {
+  position: fixed; right: 0; top: 42%; z-index: 45;
+  width: 14px; height: 74px; padding: 0;
+  border: 0; border-radius: 8px 0 0 8px;
+  background: rgba(63, 216, 255, 0.22);
+  color: var(--cyan-soft); font-size: 10px;
+  display: none;
+}
+@media (max-width: 759px) {
+  html, body { overflow-x: hidden; }
+  #view-hud.mcu-layout { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 78px; }
+  .mcu-rail { display: none; }
+  .mcu-center { gap: 8px; }
+  .mcu-center-title { font-size: 15px; letter-spacing: .28em; padding-top: 4px; }
+  .orb-panel { min-height: 0; padding: 2px 6px 8px; }
+  .mcu-reactor-frame { inset: 4px; }
+  .mcu-particles { width: 100%; height: min(40vh, 280px); }
+  .main-orb.mcu-core-orb { top: calc(2px + min(20vh, 140px) - 26px); width: 52px; height: 52px; }
+  .orb-state-wrap { margin-top: -8px; }
+  .orb-state { font-size: 9px; padding: 5px 12px; }
+  .orb-detail { font-size: 9.5px; margin-top: 3px; }
+  .mcu-telemetry { display: none; }
+  .mcu-hero-metric > div { font-size: 14px; }
+  .mcu-hero-metric small { font-size: 8px; }
+  .mcu-weather { padding: 10px 12px; }
+  .mcu-weather-main b { font-size: 24px; }
+  .mcu-weather-main strong { font-size: 12px; }
+  .mcu-weather-main span, .mcu-weather-main small { font-size: 10px; }
+  .mcu-shortcuts { gap: 6px; }
+  .mcu-shortcuts .mcu-btn { padding: 8px 6px; font-size: 9.5px; }
+  .mcu-dock { bottom: 0; }
+  .mcu-edge-handle { display: block; }
+  .mcu-degraded { top: 0; font-size: 9px; }
+}
 
 #chat-stop.mcu-btn { border-color: var(--red); color: var(--red); }
 #chat-stop.mcu-btn:hover { background: rgba(255,77,109,.14); box-shadow: 0 0 12px rgba(255,77,109,.3); }

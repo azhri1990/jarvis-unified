@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050912">
   <title>Iron JARVIS — HUD</title>
-  <link rel="stylesheet" href="/ui/hud.css?v=2.0.0">
+  <link rel="stylesheet" href="/ui/hud.css?v=2.1.0">
 </head>
 <body>
 <div class="grid-bg" aria-hidden="true"></div>
@@ -15,7 +15,7 @@
   <a href="/chat.html" data-view="chat" class="mcu-icon-btn" aria-label="Chat">▤</a>
   <div class="mcu-greeting">
     <div class="mcu-greeting-title" id="mcu-greeting">Good afternoon, Sajat Hossain</div>
-    <div class="brand-sub" id="brand-sub">J.A.R.V.I.S. // ULTRON · UNIFIED STACK</div>
+    <div class="brand-sub" id="brand-sub">J.A.R.V.I.S. UNIFIED CORE · UNIFIED STACK</div>
   </div>
   <div class="topbar-right">
     <span class="mcu-link-dot" id="mcu-link-dot" title="Canonical link state">●</span>
@@ -67,18 +67,18 @@
       <div class="panel agents-panel">
         <div class="panel-title">UNIFIED CORE</div>
         <div class="agent-row">
-          <button class="agent-chip jarvis" data-agent="jarvis" data-go="chat">J.A.R.V.I.S. // ULTRON<small>Composed · Tactical registers</small></button>
+          <button class="agent-chip jarvis" data-agent="jarvis" data-go="chat">J.A.R.V.I.S. UNIFIED CORE<small>Composed · Tactical registers</small></button>
         </div>
         <div class="quick-links">
           <a href="/chat.html" class="mini-link">Open chat</a>
           <a href="/selfhealstatus.html" class="mini-link">Tactical / self-heal</a>
-          <a href="/docs.html?name=ultron-research" class="mini-link">ULTRON research</a>
+          <a href="/docs.html?name=tactical-research" class="mini-link">Tactical research</a>
         </div>
       </div>
     </div>
 
     <div class="mcu-center">
-      <div class="mcu-center-title">J.A.R.V.I.S. // ULTRON</div>
+      <div class="mcu-center-title">J.A.R.V.I.S. UNIFIED CORE</div>
       <div class="panel orb-panel">
         <div class="mcu-reactor-frame" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
         <div class="reticle" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
@@ -96,19 +96,37 @@
       </div>
       <div class="mcu-hero-metric">
         <div id="mcu-hero-metric">SYSTEMS NOMINAL</div>
-        <small id="mcu-hero-sub">J.A.R.V.I.S. // ULTRON · TARGET 100% RELIABILITY</small>
+        <small id="mcu-hero-sub">J.A.R.V.I.S. UNIFIED CORE · TARGET 100% RELIABILITY</small>
       </div>
       <div class="panel mcu-weather" id="mcu-weather">
         <div class="mcu-weather-main">
           <b id="wx-temp">—°C</b>
-          <div><strong id="wx-condition">Connecting…</strong><span id="wx-loc">—</span><small id="wx-meta">Open-Meteo</small></div>
+          <div><strong id="wx-condition">Connecting…</strong><span id="wx-loc">—</span><small id="wx-meta">Open-Meteo</small><small id="wx-aqi">AQI —</small></div>
         </div>
         <span class="mcu-weather-icon" id="wx-icon" aria-hidden="true">◉</span>
+      </div>
+      <div class="panel mcu-device-panel" id="mcu-device-panel">
+        <div class="panel-title">DEVICE TELEMETRY <span class="pill" id="dev-source">LINKING</span></div>
+        <div class="mcu-device-grid">
+          <div><small>CALL</small><b id="dev-call">—</b></div>
+          <div><small>MESSAGES</small><b id="dev-msg">—</b></div>
+          <div><small>NOTIFICATIONS</small><b id="dev-notif">—</b></div>
+          <div><small>BATTERY</small><b id="dev-batt">—</b></div>
+          <div><small>RAM</small><b id="dev-ram">—</b></div>
+          <div><small>CPU</small><b id="dev-cpu">—</b></div>
+          <div><small>GPU</small><b id="dev-gpu">—</b></div>
+          <div><small>MEMORY</small><b id="dev-mem">—</b></div>
+        </div>
       </div>
       <div class="mcu-shortcuts">
         <button class="mcu-btn" data-mcu="focus" type="button">Screen Sharing<small>Focus mode</small></button>
         <button class="mcu-btn" data-mcu="memories" type="button">Memories<small>Recall core</small></button>
         <button class="mcu-btn" data-mcu="language" type="button">Language<small id="mcu-lang-label">English (UK)</small></button>
+      </div>
+      <div class="mcu-btn-row">
+        <button class="mcu-btn" data-mcu="rails" type="button">TACTICAL RAILS</button>
+        <button class="mcu-btn" data-mcu="theme" type="button">THEME</button>
+        <button class="mcu-btn" data-mcu="music" type="button">MUSIC</button>
       </div>
       <div class="mcu-mode-chips" id="mcu-mode-chips">
         <button class="mcu-btn active" data-mode="chat" type="button">CHAT</button>
@@ -173,6 +191,8 @@
     </div>
   </section>
 
+  <button class="mcu-edge-handle" id="mcu-chrome-btn" type="button" title="Toggle app bar">‹</button>
+
   <nav class="mcu-dock" aria-label="Quick dock">
     <a href="/" data-view="hud"><span>Home</span></a>
     <a href="/chat.html" data-view="chat"><span>Chat</span></a>
@@ -205,7 +225,7 @@
       <div class="panel-title">CONVERSATION <span class="pill" id="chat-agent-pill">JARVIS</span></div>
       <div class="agent-row compact">
         <button class="agent-toggle active" data-agent="jarvis">JARVIS</button>
-        <button class="agent-toggle" data-agent="ultron">ULTRON</button>
+        <button class="agent-toggle" data-agent="tactical">TACTICAL CORE</button>
       </div>
       <div class="chat-log" id="chat-log">
         <div class="chat-empty" id="chat-empty">Ask JARVIS anything. Replies route through the single OmniRoute gateway on 127.0.0.1:20128.</div>
@@ -297,10 +317,10 @@
 </main>
 
 <footer class="footer">
-  <span>JARVIS · ULTRON · Iron Man HUD · Thinking Orbs · Termux · OpenCode</span>
+  <span>JARVIS · TACTICAL CORE · Iron Man HUD · Thinking Orbs · Termux · OpenCode</span>
   <span id="footer-ver">v1.0.0</span>
 </footer>
 
-<script type="module" src="/ui/hud.js?v=2.0.0"></script>
+<script type="module" src="/ui/hud.js?v=2.1.0"></script>
 </body>
 </html>

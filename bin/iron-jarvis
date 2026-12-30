@@ -140,7 +140,7 @@ cmd_chat() {
   fi
   local msg="$*"
   if [ -z "$msg" ]; then
-    echo "usage: iron-jarvis chat [--agent jarvis|ultron] <message>" >&2
+    echo "usage: iron-jarvis chat [--agent jarvis|tactical] <message>" >&2
     exit 2
   fi
   python3 - "$BASE" "$agent" "$msg" <<'PY'
@@ -219,7 +219,7 @@ cmd_install_profiles() {
   )
   for dir in "${configs[@]}"; do
     mkdir -p "$dir"
-    for agent in jarvis ultron; do
+    for agent in jarvis tactical; do
       local src="$ROOT/agents/${agent}.md"
       local dst="$dir/${agent}.md"
       if [ -e "$dst" ] && [ ! -L "$dst" ]; then
@@ -234,7 +234,7 @@ cmd_install_profiles() {
 
 cmd_help() {
   cat <<EOF
-iron-jarvis — unified JARVIS / ULTRON / Iron Man HUD / Thinking Orbs stack
+iron-jarvis — unified JARVIS / TACTICAL CORE / Iron Man HUD / Thinking Orbs stack
 
 Usage: iron-jarvis <command> [args]
 
@@ -245,7 +245,7 @@ Commands:
   status                Show process + /api/health JSON
   health                Show /api/health JSON (forced probe)
   doctor                Run install + service diagnostics
-  chat [--agent A] MSG  Send a message via /api/chat (A: jarvis|ultron)
+  chat [--agent A] MSG  Send a message via /api/chat (A: jarvis|tactical)
   transcribe [--language CODE] FILE
                         Transcribe an audio/video file with local Hex STT
   logs                  Tail server log

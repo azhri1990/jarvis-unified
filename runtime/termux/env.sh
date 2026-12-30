@@ -19,7 +19,7 @@ EOF
   echo "  HUD   $IRON_JARVIS_URL        GW $OMNIROUTE_URL"
 }
 jarvis-boot() {
-  echo "  ◉  J.A.R.V.I.S. // ULTRON · UNIFIED CORE BOOT CHECK"
+  echo "  ◉  J.A.R.V.I.S. UNIFIED CORE · BOOT CHECK"
   local hud gw br
   hud="$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "$IRON_JARVIS_URL/api/version" || true)"
   gw="$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "$OMNIROUTE_URL/api/health" || true)"

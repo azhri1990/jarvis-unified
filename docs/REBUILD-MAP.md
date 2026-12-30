@@ -35,7 +35,7 @@ The script is idempotent and performs:
 | Session DB | `/root/.larpcode/xdg/data/opencode/opencode.db` | legacy `/root/.local/share/opencode/opencode.db` (not deleted) |
 | User-facing HUD | `/workspace/iron-jarvis` on `:8099` | APK `deck.agent.app` is the Android shell pointing at this HUD; all 48 APK `.html` routes served by the SPA |
 | JARVIS server | `/workspace/iron-jarvis/server.py` | `~/agent-deck` was absent; this replaces it |
-| ULTRON | `agents/ultron.md` subagent | no separate app/process |
+| TACTICAL CORE | `agents/tactical.md` subagent | no separate app/process |
 | Iron Man | HUD visual language (`ui/hud.css`) | no separate codebase |
 | Thinking Orbs | `@yogesharc/thinking-orbs` + `/ui/vendor/orb-core.js` | single state adapter in server `/api/state` |
 | Termux env | `runtime/termux/env.sh` | source from Termux `.bashrc`; no duplicate secrets |

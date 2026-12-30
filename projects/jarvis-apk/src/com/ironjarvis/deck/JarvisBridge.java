@@ -28,6 +28,7 @@ public final class JarvisBridge {
         String bridgeDiagnostics();
         String bridgeGetMcuTelemetry();
         String bridgeGetDeviceReport();
+        String bridgeGetDeviceTelemetry();
         void bridgeSetFocusMode(boolean on);
         boolean bridgeIsFocusMode();
         String bridgeSearchIndex(String query);
@@ -41,6 +42,10 @@ public final class JarvisBridge {
         String bridgeGetDesk();
         String bridgeAddDeskTask(String text);
         void bridgeSetTtsLanguage(String tag);
+        void bridgeToggleChrome();
+        boolean bridgeIsChromeVisible();
+        void bridgeRequestCallPermission();
+        void bridgeOpenNotificationSettings();
         void bridgeResetMcu();
         void bridgeSetMcuTheme(String theme);
         void bridgeShowMemory();
@@ -183,6 +188,11 @@ public final class JarvisBridge {
     }
 
     @JavascriptInterface
+    public String getDeviceTelemetry() {
+        return safeStr(host.bridgeGetDeviceTelemetry(), "{}");
+    }
+
+    @JavascriptInterface
     public void setFocusMode(boolean on) {
         try { host.bridgeSetFocusMode(on); } catch (Exception ignored) {}
     }
@@ -254,6 +264,26 @@ public final class JarvisBridge {
     @JavascriptInterface
     public void setTtsLanguage(String tag) {
         try { host.bridgeSetTtsLanguage(safeStr(tag, "en-GB")); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void toggleChrome() {
+        try { host.bridgeToggleChrome(); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public boolean isChromeVisible() {
+        try { return host.bridgeIsChromeVisible(); } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public void requestCallPermission() {
+        try { host.bridgeRequestCallPermission(); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void openNotificationSettings() {
+        try { host.bridgeOpenNotificationSettings(); } catch (Exception ignored) {}
     }
 
     @JavascriptInterface

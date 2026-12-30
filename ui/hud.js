@@ -98,16 +98,16 @@ $$(".agent-toggle").forEach((btn) => {
 });
 
 function setAgent(register) {
-  // Unified J.A.R.V.I.S. // ULTRON core: "ultron" selects the tactical register.
+  // One unified core: "tactical" selects the defensive-security register.
   currentAgent = "jarvis";
-  if (register === "ultron") mcuChatMode = "tactical";
+  if (register === "tactical") mcuChatMode = "tactical";
   else if (mcuChatMode === "tactical") mcuChatMode = "chat";
-  $$(".agent-toggle").forEach((b) => b.classList.toggle("active", b.dataset.agent === (mcuChatMode === "tactical" ? "ultron" : "jarvis")));
+  $$(".agent-toggle").forEach((b) => b.classList.toggle("active", b.dataset.agent === (mcuChatMode === "tactical" ? "tactical" : "jarvis")));
   $$("#mcu-mode-chips [data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mcuChatMode));
   const pill = $("#chat-agent-pill");
-  if (pill) pill.textContent = mcuChatMode === "tactical" ? "UNIFIED // TACTICAL" : "J.A.R.V.I.S. // ULTRON";
+  if (pill) pill.textContent = mcuChatMode === "tactical" ? "UNIFIED // TACTICAL" : "J.A.R.V.I.S. UNIFIED CORE";
   const input = $("#chat-input");
-  if (input) input.placeholder = "Message J.A.R.V.I.S. // ULTRON…";
+  if (input) input.placeholder = "Message J.A.R.V.I.S. UNIFIED CORE…";
 }
 
 let mcuState = "idle";
@@ -290,7 +290,7 @@ async function loadChatHistory() {
     const empty = $("#chat-empty");
     if (empty) empty.remove();
     for (const m of data.messages) {
-      addMessage(m.role, m.content, `${(m.agent || "jarvis").toUpperCase()} · ${fmtTime(m.at)}${m.source ? " · " + m.source : ""}`, m.agent === "ultron" ? "ultron" : "");
+      addMessage(m.role, m.content, `${(m.agent || "jarvis").toUpperCase()} · ${fmtTime(m.at)}${m.source ? " · " + m.source : ""}`, m.agent === "tactical" ? "tactical" : "");
     }
   } catch (err) { /* ignore */ }
 }
@@ -313,7 +313,7 @@ async function sendChat(message) {
   if (btn) btn.disabled = true;
   if (stopBtn) stopBtn.hidden = false;
   addMessage("user", message, `YOU · ${new Date().toLocaleTimeString()}`);
-  const bubble = addMessage("assistant", "", "STREAMING…", `${currentAgent === "ultron" ? "ultron" : ""}`);
+  const bubble = addMessage("assistant", "", "STREAMING…", `${currentAgent === "tactical" ? "tactical" : ""}`);
   const bodyEl = bubble?.querySelector(".msg-body") || bubble;
   let acc = "", spokenTo = 0;
   try {
@@ -375,14 +375,15 @@ async function sendChat(message) {
   }
 }
 
-stopBtnHandlerAttached ||= (() => {
+let stopBtnHandlerAttached = false;
+if (!stopBtnHandlerAttached) {
+  stopBtnHandlerAttached = true;
   $("#chat-stop")?.addEventListener("click", async () => {
     try { await fetch("/api/stop", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(activeRunId ? { run_id: activeRunId } : {}) }); } catch (_) {}
     try { speechSynthesis.cancel(); } catch (_) {}
   });
-  return true;
-})();
+}
 
 $("#chat-form")?.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -667,6 +668,13 @@ async function mcuAction(action) {
   if (pill) pill.textContent = action.toUpperCase();
   try {
     if (action === "theme") { applyMcuTheme(MCU_THEMES[(MCU_THEMES.indexOf(mcuTheme) + 1) % MCU_THEMES.length]); return mcuDrawer("HUD THEME", "Palette: " + THEME_LABELS[mcuTheme]); }
+    if (action === "rails") {
+      return mcuDrawer("TACTICAL RAILS",
+        "TIMELINE / TASKS\n" + (($("#mcu-timeline")?.innerText) || "—") +
+        "\n\nTELEMETRY\n" + (($("#mcu-telemetry")?.innerText) || "—") +
+        "\n\nGOALS\n" + (($("#mcu-goals")?.innerText) || "—") +
+        "\n\nPROCESSING LOG\n" + (($("#mcu-log")?.innerText) || "—"));
+    }
     if (action === "reconnect") {
       try { await fetch("/api/selfheal/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (_) {}
       refreshHealth();
@@ -675,6 +683,13 @@ async function mcuAction(action) {
     if (action === "language") {
       applyHudLang(hudLang === "en-GB" ? "bn-IN" : "en-GB");
       return mcuDrawer(" LANGUAGE / VOICE", `TTS language: ${LANG_LABELS[hudLang]} (${hudLang})`);
+    }
+    if (action === "music") {
+      try {
+        if (window.JarvisNative?.openUrl) window.JarvisNative.openUrl("spotify:");
+        else location.href = "spotify:";
+      } catch (_) {}
+      return mcuDrawer("MUSIC HANDOFF", "Opening Spotify via device deep link (spotify:). No Spotify credentials are stored by this stack.");
     }
     if (action === "powersave") { applyPowersave(!powersave); return mcuDrawer("POWER SAVE", powersave ? "ON · canvas throttled ~11 fps, scanlines off" : "OFF · full particle animation"); }
     if (action === "boot") { mcuBoot(); return mcuDrawer("CINEMATIC BOOT", "Systems online, sir. Press B to replay."); }
@@ -779,9 +794,57 @@ async function refreshDeskWeather() {
     if (l) l.textContent = w.location || "—";
     if (m) m.textContent = `FEELS ${w.feels_like_c}°C · H ${w.humidity_pct}% · ${w.provider}`;
     if (ic) ic.textContent = wxIcon(w.weather_code);
+    const aqi = $("#wx-aqi");
+    if (aqi) aqi.textContent = w.us_aqi != null ? `US AQI ${w.us_aqi} · ${w.aqi_label}` : "AQI —";
   } catch (_) {}
 }
 refreshDeskWeather();
+
+// One canonical device-telemetry consumer: native APK bridge on-device,
+// host /api/device/telemetry when opened in a desktop browser. Counts only, no content.
+async function refreshDeviceTelemetry() {
+  let d = null, source = "HOST";
+  try {
+    const raw = window.JarvisNative?.getDeviceTelemetry?.();
+    if (raw) {
+      const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (parsed && parsed.ok !== false && parsed.battery_pct !== undefined) {
+        d = parsed; source = "NATIVE";
+      }
+    }
+  } catch (_) {}
+  if (!d) {
+    try { d = await fetch("/api/device/telemetry", { cache: "no-store" }).then(r => r.json()); }
+    catch (_) { return; }
+  }
+  if (!d) return;
+  const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  const fmtMb = (mb) => mb == null || mb < 0 ? "—"
+    : mb >= 1024 ? `${(mb / 1024).toFixed(1)}G` : `${Math.round(mb)}M`;
+  const fmtPct = (p) => p == null ? "—" : `${Math.round(p)}%`;
+  const hasNotifAccess = d.notification_access === true;
+  set("#dev-source", source);
+  set("#dev-call", d.call_state || "—");
+  set("#dev-msg", hasNotifAccess ? String(d.message_notifications ?? 0) : "off");
+  set("#dev-notif", hasNotifAccess ? String(d.notification_count ?? 0) : "off");
+  set("#dev-batt", d.battery_pct == null ? "—"
+    : `${Math.round(d.battery_pct)}%${d.battery_charging ? " ⚡" : ""}`);
+  set("#dev-ram", d.ram_used_mb != null && d.ram_total_mb != null
+    ? `${fmtMb(d.ram_used_mb)}/${fmtMb(d.ram_total_mb)}` : fmtMb(d.ram_free_mb));
+  set("#dev-cpu", fmtPct(d.cpu_pct));
+  set("#dev-gpu", d.gpu_busy_pct != null ? fmtPct(d.gpu_busy_pct) : (d.gpu_name || "—"));
+  set("#dev-mem", d.heap_used_mb != null ? fmtMb(d.heap_used_mb) : fmtMb(d.storage_free_mb));
+}
+refreshDeviceTelemetry();
+setInterval(refreshDeviceTelemetry, 5000);
+$("#dev-call")?.addEventListener("click", () => {
+  try { window.JarvisNative?.requestCallPermission?.(); } catch (_) {}
+});
+for (const id of ["#dev-msg", "#dev-notif"]) {
+  $(id)?.addEventListener("click", () => {
+    try { window.JarvisNative?.openNotificationSettings?.(); } catch (_) {}
+  });
+}
 setInterval(refreshDeskWeather, 600000);
 
 function setBlock(id, lines) {
@@ -911,6 +974,9 @@ function applyHudLang(lang) {
   try { window.JarvisNative?.setTtsLanguage?.(hudLang); } catch (_) {}
 }
 applyHudLang(hudLang);
+$("#mcu-chrome-btn")?.addEventListener("click", () => {
+  try { window.JarvisNative?.toggleChrome?.(); } catch (_) {}
+});
 
 function updateGreeting() {
   const h = new Date().getHours();
@@ -959,7 +1025,7 @@ refreshHealth = async function () {
     const hero = $("#mcu-hero-metric"), sub = $("#mcu-hero-sub");
     const ok = Object.values(h.services || {}).filter(s => s.state === "ok" || s.state === "auth-required").length;
     if (hero) hero.textContent = h.degraded ? `${ok}/${Object.keys(h.services || {}).length} NOMINAL` : "ALL SYSTEMS NOMINAL";
-    if (sub) sub.textContent = `${String(h.version || "1.0.0").toUpperCase()} · UPTIME ${Math.round((h.uptime_s || 0) / 60)} MIN · J.A.R.V.I.S. // ULTRON`;
+    if (sub) sub.textContent = `${String(h.version || "1.0.0").toUpperCase()} · UPTIME ${Math.round((h.uptime_s || 0) / 60)} MIN · J.A.R.V.I.S. UNIFIED CORE`;
     const dot = $("#mcu-link-dot"), banner = $("#mcu-degraded"), btxt = $("#mcu-degraded-text");
     const issues = (h.issues || []).map(i => i.service || i.name || "service");
     if (dot) {

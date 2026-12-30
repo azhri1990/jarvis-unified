@@ -1,7 +1,7 @@
 {
   "name": "iron-jarvis",
-  "version": "1.0.0",
-  "description": "Unified deduplicated JARVIS / ULTRON / Iron Man HUD / Thinking Orbs / Termux / OpenCode stack for iCode.",
+  "version": "3.8.2",
+  "description": "Unified deduplicated JARVIS / TACTICAL CORE / Iron Man HUD / Thinking Orbs / Termux / OpenCode stack for iCode.",
   "host": "127.0.0.1",
   "port": 8099,
   "paths": {
@@ -126,8 +126,8 @@
       "file": "/workspace/iron-jarvis/agents/jarvis.md",
       "role": "unified-primary-and-security-core"
     },
-    "ultron": {
-      "file": "/workspace/iron-jarvis/agents/ultron.md",
+    "tactical": {
+      "file": "/workspace/iron-jarvis/agents/tactical.md",
       "alias_of": "jarvis",
       "role": "tactical-register-of-unified-core"
     }

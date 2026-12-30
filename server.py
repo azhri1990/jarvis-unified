@@ -15,6 +15,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -540,8 +541,8 @@ def voice_payload() -> dict:
 
 
 def load_agent_text(agent: str) -> str:
-    # Unified core: jarvis.md is canonical; ultron.md is a symlink alias to it.
-    if str(agent).lower() in ("ultron", "unified"):
+    # Unified core: jarvis.md is canonical; tactical.md is a symlink alias to it.
+    if str(agent).lower() in ("tactical", "unified"):
         agent = "jarvis"
     meta = CONFIG.get("agents", {}).get(agent)
     if not meta:
@@ -558,10 +559,10 @@ def load_agent_text(agent: str) -> str:
 
 
 def register_hint(agent: str, mode: str) -> str:
-    """Unified core register selector: JARVIS (composed) vs ULTRON (tactical)."""
-    tactical = "[ULTRON TACTICAL REGISTER · cold, terse, evidence-first; finding + proof + exact fix; no banter]"
+    """Unified core register selector: JARVIS (composed) vs TACTICAL CORE (tactical)."""
+    tactical = "[TACTICAL REGISTER · cold, terse, evidence-first; finding + proof + exact fix; no banter]"
     hints = []
-    if str(agent).lower() == "ultron":
+    if str(agent).lower() == "tactical":
         hints.append(tactical)
     if str(mode).lower() == "tactical":
         hints.append(tactical)
@@ -708,8 +709,8 @@ def offline_reply(agent: str, message: str, err: str) -> str:
     rows = []
     for name, s in svc.items():
         rows.append(f"- {name}: {s.get('state')}")
-    who = "J.A.R.V.I.S. // ULTRON"
-    tactical = str(agent).lower() == "ultron"
+    who = "J.A.R.V.I.S. UNIFIED CORE"
+    tactical = str(agent).lower() == "tactical"
     quip = ("Gateway unresponsive. Evidence below; no action taken."
             if tactical else "I'm afraid the model gateway is indisposed at the moment, sir.")
     return (
@@ -772,7 +773,7 @@ def fs_list(rel_or_abs: str):
 
 def doc_lookup(name: str):
     allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture",
-               "gap-analysis", "ultron-research"}
+               "gap-analysis", "tactical-research"}
     n = (name or "README").strip()
     if n.endswith(".md"):
         n = n[:-3]
@@ -785,7 +786,7 @@ def doc_lookup(name: str):
         "device-map": [ROOT / "docs" / "device-map.md"],
         "architecture": [ROOT / "docs" / "ARCHITECTURE.md"],
         "gap-analysis": [ROOT / "docs" / "GAP-ANALYSIS.md"],
-        "ultron-research": [ROOT / "docs" / "ULTRON-RESEARCH.md"],
+        "tactical-research": [ROOT / "docs" / "TACTICAL-RESEARCH.md"],
     }[n]
     for p in cands:
         if p.is_file():
@@ -804,6 +805,106 @@ WMO_CODES = {
     96: "Thunderstorm with slight hail", 99: "Thunderstorm with heavy hail",
 }
 _WEATHER_CACHE: dict = {"at": 0.0, "data": None, "key": ""}
+_AQI_CACHE: dict = {"at": 0.0, "data": {}}
+_CPU_SAMPLE: dict = {"at": 0.0, "total": 0, "idle": 0, "pct": None}
+
+
+def host_telemetry_payload() -> dict:
+    """Host CPU/RAM/GPU/memory/battery for browser HUD. Android call/message/notification
+    counts are owned solely by the APK's DeviceReport + JarvisNotificationCounter."""
+    out = {
+        "ok": True, "source": "host", "call_state": "n/a", "call_active": False,
+        "message_notifications": None, "notification_count": None, "notification_access": False,
+        "battery_pct": None, "battery_charging": None,
+        "cpu_pct": None, "ram_free_mb": None, "ram_total_mb": None, "ram_used_mb": None,
+        "gpu_busy_pct": None, "gpu_name": None,
+        "heap_used_mb": None, "heap_max_mb": None,
+        "storage_free_mb": None, "storage_total_mb": None,
+    }
+    try:
+        with open("/proc/stat", encoding="ascii") as f:
+            p = f.readline().split()
+        tot = sum(int(x) for x in p[1:9])
+        idle = int(p[4]) + (int(p[5]) if len(p) > 5 else 0)
+        now = time.time()
+        if _CPU_SAMPLE["total"] and now - _CPU_SAMPLE["at"] >= 0.5:
+            dt, di = tot - _CPU_SAMPLE["total"], idle - _CPU_SAMPLE["idle"]
+            if dt > 0:
+                _CPU_SAMPLE["pct"] = round(max(0.0, min(100.0, 100.0 * (1 - di / dt))), 1)
+        _CPU_SAMPLE.update({"at": now, "total": tot, "idle": idle})
+        out["cpu_pct"] = _CPU_SAMPLE["pct"]
+    except Exception:
+        pass
+    try:
+        mem = {}
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for line in f:
+                k, _, rest = line.partition(":")
+                if k in ("MemTotal", "MemAvailable"):
+                    mem[k] = int(rest.strip().split()[0]) / 1024.0
+        total, avail = mem.get("MemTotal"), mem.get("MemAvailable")
+        if total is not None and avail is not None:
+            out.update({"ram_total_mb": round(total), "ram_free_mb": round(avail), "ram_used_mb": round(total - avail)})
+    except Exception:
+        pass
+    try:
+        rss = None
+        with open("/proc/self/status", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    rss = round(int(line.split()[1]) / 1024.0)
+                    break
+        out["heap_used_mb"] = rss
+    except Exception:
+        pass
+    try:
+        du = shutil.disk_usage("/")
+        out["storage_free_mb"] = round(du.free / 1048576)
+        out["storage_total_mb"] = round(du.total / 1048576)
+    except Exception:
+        pass
+    for base in ("/sys/class/drm/card0/device", "/sys/class/drm/card1/device"):
+        p = Path(base)
+        if p.is_dir():
+            try:
+                busy = (p / "gpu_busy_percent").read_text().strip()
+                out["gpu_busy_pct"] = float(busy)
+                out["gpu_name"] = (p / "vendor").read_text().strip() or "GPU"
+                break
+            except Exception:
+                continue
+    try:
+        bat = Path("/sys/class/power_supply/BAT0")
+        out["battery_pct"] = int((bat / "capacity").read_text().strip())
+        st = (bat / "status").read_text().strip()
+        out["battery_charging"] = st in ("Charging", "Full")
+    except Exception:
+        pass
+    return out
+
+
+def aqi_payload(lat: float, lon: float) -> dict:
+    """Keyless Open-Meteo Air Quality (NEA-inspired AQI/PM readout), 10-min cached."""
+    if _AQI_CACHE["data"] and time.time() - _AQI_CACHE["at"] < 600 and _AQI_CACHE["data"].get("key") == f"{lat:.2f},{lon:.2f}":
+        return _AQI_CACHE["data"]
+    url = ("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + urllib.parse.quote(str(lat))
+           + "&longitude=" + urllib.parse.quote(str(lon)) + "&current=us_aqi,pm2_5,pm10")
+    try:
+        with urllib.request.urlopen(url, timeout=4) as resp:
+            cur = json.loads(resp.read().decode("utf-8", "replace")).get("current") or {}
+        aqi = cur.get("us_aqi")
+        label = ("Good" if aqi is not None and aqi <= 50 else
+                 "Moderate" if aqi is not None and aqi <= 100 else
+                 "Unhealthy for sensitive groups" if aqi is not None and aqi <= 150 else
+                 "Unhealthy" if aqi is not None else "Unavailable")
+        data = {"ok": True, "us_aqi": aqi, "aqi_label": label,
+                "pm2_5": cur.get("pm2_5"), "pm10": cur.get("pm10"),
+                "provider": "open-meteo air-quality (keyless)", "key": f"{lat:.2f},{lon:.2f}"}
+        _AQI_CACHE.update({"at": time.time(), "data": data})
+        return data
+    except Exception as e:
+        return {"ok": False, "aqi_label": "Air quality unavailable",
+                "error": f"{type(e).__name__}: {str(e)[:100]}"}
 
 
 def weather_payload(lat: float | None = None, lon: float | None = None) -> dict:
@@ -837,6 +938,8 @@ def weather_payload(lat: float | None = None, lon: float | None = None) -> dict:
             "at": now_iso(),
             "cached": False,
         }
+        air = aqi_payload(la, lo)
+        data.update({k: v for k, v in air.items() if k != "key"})
         with _WEATHER_CACHE_LOCK:
             _WEATHER_CACHE.update({"at": time.time(), "data": data, "key": key})
         return data
@@ -978,14 +1081,14 @@ SAFETY_POLICY = {
     "secret_guardrail": True,
     "audio_retention": False,
     "human_in_the_loop": True,
-    "ultron_role": "defensive security, red-team, monitoring and authorized repair (docs/ULTRON-RESEARCH.md)",
+    "tactical_role": "defensive security, red-team, monitoring and authorized repair (docs/TACTICAL-RESEARCH.md)",
     "unified_core": True,
-    "identity": "J.A.R.V.I.S. // ULTRON Unified Core (agents/jarvis.md; ultron.md is a symlink)",
+    "identity": "J.A.R.V.I.S. UNIFIED CORE (agents/jarvis.md; tactical.md is a symlink)",
     "user_name": "Sajat Hossain",
     "languages": ["en-GB", "bn-IN"],
     "registers": {
         "jarvis": "calm, precise, composed British register with dry wit",
-        "ultron": "cold, terse, evidence-first tactical register; no banter",
+        "tactical": "cold, terse, evidence-first tactical register; no banter",
     },
     "risk_tiers": {
         "T0_observe": "local read-only probes, automatic and logged",
@@ -1446,6 +1549,9 @@ class Handler(BaseHTTPRequestHandler):
                     notes = _load_store(DESK_FILE, "notes")
                 send_json(self, 200, {"ok": True, "tasks": tasks[-100:], "notes": notes[-100:]})
                 return
+            if path == "/api/device/telemetry":
+                send_json(self, 200, host_telemetry_payload())
+                return
             if path == "/api/weather":
                 try:
                     lat = float((qs.get("lat") or [""])[0]) if qs.get("lat") else None
@@ -1503,7 +1609,7 @@ class Handler(BaseHTTPRequestHandler):
                 svc = probe_services()
                 send_json(self, 200, {
                     "ok": True, "name": SERVER_NAME, "version": SERVER_VERSION,
-                    "identity": "J.A.R.V.I.S. // ULTRON Unified Core",
+                    "identity": "J.A.R.V.I.S. UNIFIED CORE",
                     "theme": "MCU · Mark VII / Mark LV",
                     "canonical_owners": {
                         "V3Code-inspired": {
@@ -1530,6 +1636,17 @@ class Handler(BaseHTTPRequestHandler):
                         "Hex STT": {
                             "role": "canonical local speech-to-text",
                             "state": stt_payload().get("state"),
+                        },
+                        "Harness2": {
+                            "role": "recursive harness optimization via canonical OpenCode executor; no second agent runtime",
+                            "path": "projects/harness2",
+                            "cli": "/usr/local/bin/harness2",
+                            "demo_verified": True,
+                        },
+                        "OmniRoute CLI": {
+                            "role": "single canonical model gateway CLI (v3.8.56) and one XDG config dir",
+                            "cli": "/usr/local/bin/omniroute",
+                            "url": "http://127.0.0.1:20128",
                         },
                     },
                     "policy": SAFETY_POLICY,
@@ -1869,8 +1986,16 @@ class Handler(BaseHTTPRequestHandler):
                 elif low_raw in ("weather", "temperature", "forecast", "weather report"):
                     w = weather_payload()
                     fast_reply = (f"{w.get('temperature_c')}°C, {w.get('condition')} in {w.get('location')}. "
-                                  f"Feels like {w.get('feels_like_c')}°C, humidity {w.get('humidity_pct')}% "
+                                  f"Feels like {w.get('feels_like_c')}°C, humidity {w.get('humidity_pct')}%, "
+                                  f"AQI {w.get('us_aqi', '?')} ({w.get('aqi_label', '?')}) "
                                   f"(Open-Meteo)." if w.get("ok") else "Weather feed unavailable at the moment, sir.")
+                elif low_raw in ("aqi", "air quality", "haze", "pm2.5"):
+                    w = weather_payload()
+                    fast_reply = (f"Air quality in {w.get('location')}: US AQI {w.get('us_aqi', '?')} "
+                                  f"({w.get('aqi_label', '?')}), PM2.5 {w.get('pm2_5', '?')} µg/m³, "
+                                  f"PM10 {w.get('pm10', '?')} µg/m³." if w.get("ok") else "Air quality feed unavailable, sir.")
+                elif low_raw in ("play music", "music", "spotify"):
+                    fast_reply = "Opening your music app, sir. (Spotify handoff via device deep link — no credentials stored.)"
                 elif low_raw in ("time", "what time is it", "current time"):
                     fast_reply = f"Local time is {time.strftime('%H:%M:%S')}, sir."
                 elif low_raw in ("brief", "briefing", "good morning", "good afternoon", "good evening"):
