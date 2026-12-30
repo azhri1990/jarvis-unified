@@ -101,8 +101,10 @@ All 48 `.html` routes referenced in the APK's `classes.dex` return the unified H
   web app. Android's uninstall confirmation was opened but did not complete and the
   package re-verified as still installed (`installed=true`, versionCode 2); remove it
   manually in Android settings/app info when convenient.
-- JARVIS APK (`deck.agent.app`) is present in Download as an APK artifact but is not
-  installed. JARVIS HUD/API works via browser/WebView at `http://127.0.0.1:8099/`.
+- JARVIS APK (`deck.agent.app`) is **installed** (`jarvis-v0.5.0-900.apk`, v0.5.0 /
+  code 900, `deck.agent.app.MainActivity`) and pointed at `http://127.0.0.1:8099/`.
+  Live HUD verified in-app: `IRON JARVIS · UNIFIED STACK · 127.0.0.1:8099`, Hex STT
+  ready, Thinking Orbs showing `WAITING` only while OmniRoute is unresponsive.
 - Active notification metadata showed Termux + Termux:API with tag `opencode-idle`,
   and the phone foreground showed an active Termux session running the Termux-native
   OpenCode CLI (`smart-fast OmniRoute`). This is a live user session/client sharing the

@@ -186,3 +186,6 @@
 - Installed the Android Skydive adapter as a first-class stack component:
   `/usr/local/bin/ij-skydive` launcher (reconciled by `install.sh`), read-only
   `/api/skydive/status` and `/api/skydive/observe` HUD endpoints, and doctor checks.
+- Installed `jarvis-v0.5.0-900.apk` (`deck.agent.app` v0.5.0 / 900) via Android's
+  package installer, set server URL to `http://127.0.0.1:8099/`, and verified the live
+  unified HUD inside the APK (`IRON JARVIS`, Hex ready, service matrix visible).
