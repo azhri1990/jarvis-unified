@@ -178,3 +178,8 @@
   Gitignored as an upstream checkout.
 - Cloned `Anil-matcha/open-skydive` (MIT, 5.1k stars, 11 MB shallow) into
   `projects/open-skydive/`; macOS voice-and-screen agent, gitignored upstream checkout.
+- Reverse-engineered the shared `/v1/session` observe→plan→act protocol from
+  `open-skydive` and `freefall` and implemented `scripts/skydive_android.py`
+  (`iron-jarvis skydive`) — stdlib-only Android adapter over iCode MCP `:33427/mcp`
+  with allowlisted phone tools, dry-run default, and J.A.R.V.I.S. voice identity.
+  Verified `status`, `observe`, and `act phone_foreground` live against the device.

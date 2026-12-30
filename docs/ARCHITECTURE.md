@@ -43,6 +43,27 @@
   └──────────────────────────────────────────────────────────────────┘
 ```
 
+## Android Skydive adapter (reverse-engineered contract)
+
+The portable core of `Anil-matcha/open-skydive` and `walidboulanouar/freefall` is a
+client↔brain `observe → plan → act` loop over `/v1/session` (modes: `dry-run`,
+`background`, `drive`, `guide`; capabilities: `ax.query`, `ax.elements`, `live`,
+`voice.out`, `draw`). `scripts/skydive_android.py` (`iron-jarvis skydive`) implements
+that contract on Android without macOS/Windows APIs:
+
+| Skydive capability | Android owner in this stack |
+|---|---|
+| `ax.query` / `ax.elements` | iCode MCP `phone_screen` / `phone_look` (Set-of-Mark numbered elements) |
+| `WireCommand` tap/type/key/scroll | allowlisted `phone_tap`, `phone_type`, `phone_fill`, `phone_key`, `phone_scroll`, `phone_drag`, `phone_actions` |
+| `live` | `phone_screen` / `phone_foreground` polling via `:33427/mcp` |
+| `voice.out` / `say` | J.A.R.V.I.S. voice identity (`en-GB`, spoken replies `InBubble`) + HUD chat |
+| `drive` / `guide` / `dry-run` | default `dry-run`; `--execute` required for any mutating action; destructive tools excluded |
+
+Reads the canonical iCode MCP credential from `/root/.antigem_bridge/larpcode/mcp_servers.json`
+without printing it. Verified live: `status`, `observe`, and `act phone_foreground` all
+return real device data; planning uses `/api/chat` via OmniRoute and degrades safely when
+the gateway is unresponsive.
+
 ## Recovery ladder and skill safeguards
 
 1. **Gateway unresponsive** — HUD `/api/health` reports `omniroute: unresponsive`, chat

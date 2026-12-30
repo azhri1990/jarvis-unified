@@ -210,6 +210,7 @@ Commands:
                         Transcribe an audio/video file with local Hex STT
   logs                  Tail server log
   install-profiles      Symlink agents into OpenCode/larpcode config dirs
+  skydive [subcmd ...]  Android-capable Skydive adapter (status|observe|act|turn)
   help                  This help
 
 URLs:
@@ -231,6 +232,7 @@ case "${1:-help}" in
   transcribe) shift; cmd_transcribe "$@" ;;
   logs) tail -n 100 "$LOG_FILE" ;;
   install-profiles) cmd_install_profiles ;;
+  skydive) shift; python3 "$ROOT/scripts/skydive_android.py" "$@" ;;
   help|-h|--help) cmd_help ;;
   *) echo "unknown command: $1" >&2; cmd_help >&2; exit 2 ;;
 esac
