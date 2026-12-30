@@ -208,3 +208,14 @@
 - Restarted `icode-agentd :33025`, `larpcode :33429`, `opencode :39715`, and HUD `:8099`.
   `doctor` = OK (1 warning: OmniRoute unresponsive); Skydive adapter `observe` verified
   against `:33609/mcp`.
+
+### Full build verified (2026-12-30)
+
+- All canonical listeners verified OPEN and healthy: HUD `:8099`, OmniRoute `:20128`,
+  `icode-agentd :33025`, iCode MCP `:33609`, larpcode `:33429`, OpenCode `:39715`,
+  Termux bridge `:8788` / `:8790`.
+- `iron-jarvis doctor` = `Result: OK` (no warnings); `/api/chat` returned a real
+  OmniRoute reply (`source: omniroute`, `OK.`); `/bridge/health` = `status: ok`.
+- Pushed the canonical stack to GitHub `azhri1990/jarvis-unified` on non-destructive
+  branch `iron-jarvis-unified` (`f29ae11`) using Termux's authenticated `gh`; existing
+  `main` left untouched. PR: `https://github.com/azhri1990/jarvis-unified/pull/new/iron-jarvis-unified`.
