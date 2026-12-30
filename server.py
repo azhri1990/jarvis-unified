@@ -14,6 +14,7 @@ import concurrent.futures
 import glob
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -58,6 +59,14 @@ WAKE = {
 }
 CHAT_HISTORY: list[dict] = []
 CHAT_LOCK = threading.Lock()
+MEMORY_FILE = STATE_DIR / "memory.json"
+SKILLS_FILE = STATE_DIR / "skills.json"
+STORE_LOCK = threading.Lock()
+SENSITIVE_RE = re.compile(
+    r"(?i)(sk-[A-Za-z0-9_-]{16,}|bearer\s+[A-Za-z0-9._-]{12,}|mcp_token|"
+    r"eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|api[_-]?key\s*[:=]\s*\S{12,})"
+)
 
 _PROBE_CACHE: dict = {"at": 0.0, "data": None}
 _PROBE_LOCK = threading.Lock()
@@ -313,6 +322,8 @@ def health_payload(force: bool = False) -> dict:
             "transcribe": "/api/voice/transcribe",
             "stt": "/api/stt",
             "selfheal": "/api/selfheal/status",
+            "memory": "/api/memory",
+            "skills": "/api/skills",
         },
     }
 
@@ -674,6 +685,103 @@ def doc_lookup(name: str):
     return None, "document not found"
 
 
+# ---- Persistent memory & deterministic Skill Forge (prompt templates only) ----
+
+def _load_store(path: Path, key: str) -> list[dict]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get(key), list):
+            return [e for e in data[key] if isinstance(e, dict)][:200]
+    except Exception:
+        pass
+    return []
+
+
+def _save_store(path: Path, key: str, entries: list[dict]) -> None:
+    fd, tmp = tempfile.mkstemp(prefix="jarvis-store-", suffix=".json", dir=str(STATE_DIR))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({key: entries}, fh, indent=2)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+def sensitive_content(text: str) -> bool:
+    """Guardrail: never persist tokens, keys, Authorization headers, or private keys."""
+    return bool(SENSITIVE_RE.search(text or ""))
+
+
+def memory_add(key: str, value: str) -> tuple[bool, dict, str | None]:
+    k = str(key or "").strip()[:64]
+    v = str(value or "").strip()[:4096]
+    if not re.fullmatch(r"[A-Za-z0-9 _./:-]+", k):
+        return False, {}, "invalid memory key"
+    if not v:
+        return False, {}, "memory value is required"
+    if sensitive_content(k) or sensitive_content(v):
+        return False, {}, "refused: sensitive-looking content (key, token, or credential)"
+    with STORE_LOCK:
+        entries = _load_store(MEMORY_FILE, "entries")[:200]
+        now = now_iso()
+        for e in entries:
+            if e.get("key") == k:
+                e.update({"value": v, "at": now})
+                _save_store(MEMORY_FILE, "entries", entries)
+                return True, e, None
+        entry = {"key": k, "value": v, "at": now, "uses": 0}
+        entries.append(entry)
+        _save_store(MEMORY_FILE, "entries", entries[-200:])
+        return True, entry, None
+
+
+def memory_remove(key: str) -> bool:
+    with STORE_LOCK:
+        entries = _load_store(MEMORY_FILE, "entries")
+        kept = [e for e in entries if e.get("key") != key]
+        if len(kept) == len(entries):
+            return False
+        _save_store(MEMORY_FILE, "entries", kept)
+        return True
+
+
+def skills_add(name: str, prompt: str) -> tuple[bool, dict, str | None]:
+    n = str(name or "").strip()[:48]
+    p = str(prompt or "").strip()[:2000]
+    if not re.fullmatch(r"[A-Za-z0-9 _.-]+", n):
+        return False, {}, "invalid skill name"
+    if not p:
+        return False, {}, "skill prompt is required"
+    if sensitive_content(n) or sensitive_content(p):
+        return False, {}, "refused: sensitive-looking content (key, token, or credential)"
+    with STORE_LOCK:
+        entries = _load_store(SKILLS_FILE, "skills")[:50]
+        now = now_iso()
+        for e in entries:
+            if str(e.get("name", "")).lower() == n.lower():
+                e.update({"prompt": p, "at": now})
+                _save_store(SKILLS_FILE, "skills", entries)
+                return True, e, None
+        entry = {"name": n, "prompt": p, "at": now, "runs": 0}
+        entries.append(entry)
+        _save_store(SKILLS_FILE, "skills", entries[-50:])
+        return True, entry, None
+
+
+def skills_remove(name: str) -> bool:
+    with STORE_LOCK:
+        entries = _load_store(SKILLS_FILE, "skills")
+        kept = [e for e in entries if str(e.get("name", "")).lower() != name.lower()]
+        if len(kept) == len(entries):
+            return False
+        _save_store(SKILLS_FILE, "skills", kept)
+        return True
+
+
 def send_json(handler: BaseHTTPRequestHandler, code: int, payload) -> None:
     body = json.dumps(payload, indent=2).encode("utf-8")
     handler.send_response(code)
@@ -830,10 +938,33 @@ class Handler(BaseHTTPRequestHandler):
             return None, "", "", self._stt_error(413, "too-large", f"audio exceeds {limit} bytes")
         return audio, str(filename or "")[:200], str(language or "").strip()[:16], None
 
+    def do_DELETE(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        try:
+            if path == "/api/memory":
+                key = (qs.get("key") or [""])[0]
+                ok = memory_remove(key) if key else False
+                with STORE_LOCK:
+                    entries = _load_store(MEMORY_FILE, "entries")
+                send_json(self, 200 if ok else 404, {"ok": ok, "count": len(entries)})
+                return
+            if path == "/api/skills":
+                name = (qs.get("name") or [""])[0]
+                ok = skills_remove(name) if name else False
+                with STORE_LOCK:
+                    skills = _load_store(SKILLS_FILE, "skills")
+                send_json(self, 200 if ok else 404, {"ok": ok, "count": len(skills)})
+                return
+            send_json(self, 404, {"ok": False, "error": "not found", "path": path})
+        except Exception as e:
+            send_json(self, 500, {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"})
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -886,6 +1017,17 @@ class Handler(BaseHTTPRequestHandler):
                 for k, meta in CONFIG.get("agents", {}).items():
                     out[k] = {"role": meta.get("role"), "file": meta.get("file")}
                 send_json(self, 200, {"ok": True, "agents": out})
+                return
+            if path == "/api/memory":
+                with STORE_LOCK:
+                    entries = _load_store(MEMORY_FILE, "entries")
+                send_json(self, 200, {"ok": True, "entries": entries, "count": len(entries)})
+                return
+            if path == "/api/skills":
+                with STORE_LOCK:
+                    skills = _load_store(SKILLS_FILE, "skills")
+                send_json(self, 200, {"ok": True, "skills": skills, "count": len(skills),
+                                      "mode": "prompt templates (no code execution)"})
                 return
             if path == "/api/chat":
                 with CHAT_LOCK:
@@ -1102,6 +1244,39 @@ class Handler(BaseHTTPRequestHandler):
 
                 message = str(body.get("message") or body.get("prompt") or body.get("text") or "").strip()
                 agent = str(body.get("agent") or "jarvis").strip().lower()
+
+                # Deterministic persistent-memory commands (local, instant, guarded).
+                remember_text = str(body.get("remember") or "").strip()
+                if not remember_text and message.lower().startswith("remember "):
+                    remember_text = message[len("remember "):].strip()
+                if remember_text:
+                    ok_m, entry_m, err_m = memory_add(remember_text[:48], remember_text)
+                    if not ok_m:
+                        send_json(self, 400, {"ok": False, "error": err_m})
+                        return
+                    reply_m = "Noted, sir — I'll remember that."
+                    with CHAT_LOCK:
+                        CHAT_HISTORY.append({"role": "user", "content": remember_text, "agent": agent, "at": time.time(), "source": "text"})
+                        CHAT_HISTORY.append({"role": "assistant", "content": reply_m, "agent": agent, "at": time.time(), "source": "local-memory"})
+                        del CHAT_HISTORY[:-100]
+                    send_json(self, 200, {"ok": True, "agent": agent, "reply": reply_m,
+                                          "source": "local-memory", "memory": entry_m})
+                    return
+                low_msg = message.lower()
+                if low_msg in ("recall", "what do you remember", "list memories") or low_msg.startswith("recall "):
+                    with STORE_LOCK:
+                        entries_m = _load_store(MEMORY_FILE, "entries")
+                    if entries_m:
+                        lines = [f"- {e.get('key', '')}: {str(e.get('value', ''))[:220]}" for e in entries_m[:10]]
+                        reply_m = f"Memory bank, sir ({len(entries_m)} entries):\n" + "\n".join(lines)
+                    else:
+                        reply_m = "No stored memories yet, sir. Say 'remember …' to note something."
+                    with CHAT_LOCK:
+                        CHAT_HISTORY.append({"role": "user", "content": message, "agent": agent, "at": time.time(), "source": "text"})
+                        CHAT_HISTORY.append({"role": "assistant", "content": reply_m, "agent": agent, "at": time.time(), "source": "local-memory"})
+                        del CHAT_HISTORY[:-100]
+                    send_json(self, 200, {"ok": True, "agent": agent, "reply": reply_m, "source": "local-memory"})
+                    return
                 if agent not in CONFIG.get("agents", {}):
                     agent = "jarvis"
                 transcript = ""
@@ -1157,6 +1332,64 @@ class Handler(BaseHTTPRequestHandler):
                     resp = {"ok": False, "degraded": True, "agent": agent, "reply": offline_reply(agent, message, err), "error": err, "source": "local-hud", **extra}
                 with CHAT_LOCK:
                     CHAT_HISTORY.append({"role": "user", "content": message, "agent": agent, "at": time.time(), "source": input_source})
+                    CHAT_HISTORY.append({"role": "assistant", "content": resp["reply"], "agent": agent, "at": time.time(), "source": resp["source"]})
+                    del CHAT_HISTORY[:-100]
+                send_json(self, 200, resp)
+                return
+
+            if path == "/api/memory":
+                body = self._json_body()
+                ok, entry, err = memory_add(str(body.get("key", "")), str(body.get("value", "")))
+                if not ok:
+                    send_json(self, 400, {"ok": False, "error": err})
+                    return
+                send_json(self, 200, {"ok": True, "entry": entry})
+                return
+
+            if path == "/api/skills":
+                body = self._json_body()
+                ok, skill, err = skills_add(str(body.get("name", "")), str(body.get("prompt", "")))
+                if not ok:
+                    send_json(self, 400, {"ok": False, "error": err})
+                    return
+                send_json(self, 200, {"ok": True, "skill": skill})
+                return
+
+            if path == "/api/skills/run":
+                body = self._json_body()
+                name = str(body.get("name", "")).strip()
+                agent = str(body.get("agent") or "jarvis").strip().lower()
+                if agent not in CONFIG.get("agents", {}):
+                    agent = "jarvis"
+                with STORE_LOCK:
+                    entries = _load_store(SKILLS_FILE, "skills")
+                skill = next((s for s in entries if str(s.get("name", "")).lower() == name.lower()), None)
+                if skill is None:
+                    send_json(self, 404, {"ok": False, "error": "unknown skill"})
+                    return
+                prompt = str(skill.get("prompt", ""))
+                with STORE_LOCK:
+                    entries = _load_store(SKILLS_FILE, "skills")
+                    for s in entries:
+                        if s is skill or str(s.get("name", "")).lower() == name.lower():
+                            s["runs"] = int(s.get("runs", 0)) + 1
+                            skill = s
+                            break
+                    _save_store(SKILLS_FILE, "skills", entries)
+                set_orb_state("working", f"Running skill {name}", source="skill")
+                svc = probe_services()
+                gw_timeout = 3.0 if (svc.get("omniroute") or {}).get("state") != "ok" else None
+                ok, reply, err, meta = call_gateway(prompt, agent, timeout=gw_timeout)
+                if ok:
+                    set_orb_state("idle", f"Skill {name} complete", source="skill")
+                    resp = {"ok": True, "skill": name, "reply": reply, "runs": skill.get("runs", 0),
+                            "source": "omniroute", "latency_ms": meta.get("latency_ms")}
+                else:
+                    set_orb_state("waiting", "Gateway unreachable — waiting for OmniRoute", source="skill")
+                    resp = {"ok": False, "degraded": True, "skill": name, "runs": skill.get("runs", 0),
+                            "reply": offline_reply(agent, prompt, err), "error": err, "source": "local-hud"}
+                with CHAT_LOCK:
+                    CHAT_HISTORY.append({"role": "user", "content": prompt, "agent": agent, "at": time.time(), "source": "skill"})
                     CHAT_HISTORY.append({"role": "assistant", "content": resp["reply"], "agent": agent, "at": time.time(), "source": resp["source"]})
                     del CHAT_HISTORY[:-100]
                 send_json(self, 200, resp)

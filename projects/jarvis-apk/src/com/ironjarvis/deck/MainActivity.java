@@ -169,7 +169,7 @@ public class MainActivity extends Activity implements
 
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v1.1.0 · MCU core online");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v1.2.0 · MCU core online");
         handleIntent(getIntent());
         refreshHealth();
     }
@@ -530,6 +530,8 @@ public class MainActivity extends Activity implements
             case "selfheal": runSelfHeal(); break;
             case "mcu-reset": fsm.reset(); UiKit.toast(this, "MCU core reset"); break;
             case "theme": prefs.setTheme("mk7".equals(prefs.theme()) ? "mklv" : "mk7"); applyMcuTheme(); break;
+            case "memory": showMemoryDialog(); break;
+            case "skills": showSkillForgeDialog(); break;
             case "fix": fixConnection(); break;
             case "docs": showDocsDialog(); break;
             case "copy-start": copyText("Start command", START_CMD, true); break;
@@ -923,6 +925,15 @@ public class MainActivity extends Activity implements
                     prefs.setTheme("mk7".equals(prefs.theme()) ? "mklv" : "mk7");
                     applyMcuTheme();
                     break;
+                case "memory":
+                case "recall":
+                    if ("recall".equals(host)) sendChat("jarvis", "recall");
+                    else showMemoryDialog();
+                    break;
+                case "skills":
+                case "skill-forge":
+                    showSkillForgeDialog();
+                    break;
                 case "speak":
                     tts.speak(uri.getQueryParameter("text"), 1.0f);
                     break;
@@ -1018,11 +1029,228 @@ public class MainActivity extends Activity implements
                 .show();
     }
 
+    // ---- Persistent memory & deterministic Skill Forge ----
+
+    private HttpApi.Result blockingApi(String method, String path, String json) {
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        final HttpApi.Result[] out = new HttpApi.Result[1];
+        io.execute(() -> {
+            try {
+                if ("GET".equals(method)) out[0] = HttpApi.get(prefs.url(), path, 8000);
+                else out[0] = HttpApi.postJson(prefs.url(), path, json == null ? "{}" : json, 50000);
+            } finally {
+                latch.countDown();
+            }
+        });
+        try { latch.await(55, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        return out[0] == null ? new HttpApi.Result(0, "", "no response", 0) : out[0];
+    }
+
+    private HttpApi.Result blockingDelete(String path) {
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        final HttpApi.Result[] out = new HttpApi.Result[1];
+        io.execute(() -> {
+            try {
+                out[0] = HttpApi.executeDelete(prefs.url(), path, 8000);
+            } finally {
+                latch.countDown();
+            }
+        });
+        try { latch.await(12, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        return out[0] == null ? new HttpApi.Result(0, "", "no response", 0) : out[0];
+    }
+
+    private void showMemoryDialog() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/memory", 6000);
+            String text = r.ok() ? formatMemory(r.body) : ("Could not load memory: " + r.summary());
+            ui.post(() -> showTextDialog("Persistent memory", text));
+        });
+    }
+
+    private void showRememberForm() {
+        LinearLayout form = UiKit.col(this);
+        form.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 8), UiKit.dp(this, 18), UiKit.dp(this, 8));
+        EditText key = new EditText(this);
+        key.setHint("Label (optional)");
+        key.setSingleLine(true);
+        EditText val = new EditText(this);
+        val.setHint("What should JARVIS remember?");
+        val.setMinLines(2);
+        val.setMaxLines(5);
+        form.addView(key);
+        form.addView(val, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0, this));
+        new AlertDialog.Builder(this)
+                .setTitle("Remember…")
+                .setView(form)
+                .setPositiveButton("Store", (d, w) -> {
+                    String v = val.getText().toString().trim();
+                    if (v.length() == 0) return;
+                    String k = key.getText().toString().trim();
+                    if (k.length() == 0) k = v.substring(0, Math.min(48, v.length()));
+                    final String keyFinal = k;
+                    final String valFinal = v;
+                    io.execute(() -> {
+                        JSONObject body = new JSONObject();
+                        try { body.put("key", keyFinal); body.put("value", valFinal); } catch (Exception ignored) {}
+                        HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/memory", body.toString(), 8000);
+                        ui.post(() -> {
+                            UiKit.toast(this, r.ok() ? "Noted, sir — remembered." : r.body);
+                            if (r.ok()) showMemoryDialog();
+                        });
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private String formatMemory(String body) {
+        try {
+            JSONArray arr = new JSONObject(body).optJSONArray("entries");
+            if (arr == null || arr.length() == 0) return "No stored memories, sir.\nSay 'remember …' to note something.";
+            StringBuilder sb = new StringBuilder("Memory bank (" + arr.length() + " entries):\n");
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject e = arr.optJSONObject(i);
+                if (e == null) continue;
+                sb.append("• ").append(e.optString("key", "")).append(": ")
+                    .append(e.optString("value", "")).append('\n');
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return body;
+        }
+    }
+
+    private void showSkillForgeDialog() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/skills", 6000);
+            String text = r.ok() ? formatSkills(r.body) : ("Could not load skills: " + r.summary());
+            ui.post(() -> {
+                LinearLayout box = UiKit.col(this);
+                box.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 8));
+                TextView tv = UiKit.mono(this, text + "\n\nPrompt templates only — no code execution.", 11.5f, UiKit.col(this, R.color.text));
+                tv.setTextIsSelectable(true);
+                box.addView(tv);
+                new AlertDialog.Builder(this)
+                        .setTitle("Skill Forge")
+                        .setView(box)
+                        .setPositiveButton("New skill", (d, w) -> showSkillForm())
+                        .setNeutralButton("Run", (d, w) -> showSkillRunPicker())
+                        .setNegativeButton("Close", null)
+                        .show();
+            });
+        });
+    }
+
+    private void showSkillForm() {
+        LinearLayout form = UiKit.col(this);
+        form.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 8), UiKit.dp(this, 18), UiKit.dp(this, 8));
+        EditText name = new EditText(this);
+        name.setHint("Skill name");
+        name.setSingleLine(true);
+        EditText prompt = new EditText(this);
+        prompt.setHint("Reusable instruction / workflow prompt");
+        prompt.setMinLines(3);
+        prompt.setMaxLines(6);
+        form.addView(name);
+        form.addView(prompt, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0, this));
+        new AlertDialog.Builder(this)
+                .setTitle("Forge a skill")
+                .setView(form)
+                .setPositiveButton("Save", (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    String p = prompt.getText().toString().trim();
+                    if (n.length() == 0 || p.length() == 0) return;
+                    io.execute(() -> {
+                        JSONObject body = new JSONObject();
+                        try { body.put("name", n); body.put("prompt", p); } catch (Exception ignored) {}
+                        HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/skills", body.toString(), 8000);
+                        ui.post(() -> {
+                            UiKit.toast(this, r.ok() ? "Skill forged, sir." : r.body);
+                            if (r.ok()) showSkillForgeDialog();
+                        });
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showSkillRunPicker() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/skills", 6000);
+            final String[] names = parseSkillNames(r.body);
+            if (names.length == 0) {
+                ui.post(() -> UiKit.toast(this, "No skills forged yet"));
+                return;
+            }
+            ui.post(() -> new AlertDialog.Builder(this)
+                    .setTitle("Run skill")
+                    .setItems(names, (d, which) -> runSkillFromApk(names[which]))
+                    .show());
+        });
+    }
+
+    private void runSkillFromApk(String name) {
+        fsm.dispatch(JarvisFsm.Event.CHAT_SEND, "skill · " + name);
+        chatPanel().setSending(true, "Running skill " + name + "…");
+        io.execute(() -> {
+            JSONObject body = new JSONObject();
+            try { body.put("name", name); body.put("agent", chatPanel().getAgent()); } catch (Exception ignored) {}
+            HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/skills/run", body.toString(), 60000);
+            String parsed;
+            try { parsed = new JSONObject(r.body).optString("reply", ""); } catch (Exception ignored) { parsed = ""; }
+            final String skillReply = parsed.length() == 0 ? ("Skill failed: " + r.summary()) : parsed;
+            ui.post(() -> {
+                chatBusy.set(false);
+                chatPanel().setSending(false, "");
+                selectTab(TAB_CHAT);
+                chatPanel().appendMessage("user", "Run skill: " + name, "skill");
+                chatPanel().appendMessage("assistant", skillReply, "skill");
+                fsm.dispatch(JarvisFsm.Event.TTS_DONE, "skill " + name + " complete");
+                if (prefs.autoSpeak() && prefs.ttsEnabled()) tts.speak(skillReply, 1.0f);
+            });
+        });
+    }
+
+    private String[] parseSkillNames(String body) {
+        try {
+            JSONArray arr = new JSONObject(body).optJSONArray("skills");
+            if (arr == null) return new String[0];
+            String[] out = new String[arr.length()];
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject s = arr.optJSONObject(i);
+                out[i] = s == null ? "" : s.optString("name", "");
+            }
+            return out;
+        } catch (Exception e) {
+            return new String[0];
+        }
+    }
+
+    private String formatSkills(String body) {
+        try {
+            JSONArray arr = new JSONObject(body).optJSONArray("skills");
+            if (arr == null || arr.length() == 0) return "No skills forged yet.";
+            StringBuilder sb = new StringBuilder("Skill Forge (" + arr.length() + " skills):\n");
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject s = arr.optJSONObject(i);
+                if (s == null) continue;
+                sb.append("• ").append(s.optString("name", ""))
+                    .append(" [runs=").append(s.optInt("runs", 0)).append("]: ")
+                    .append(s.optString("prompt", "")).append('\n');
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return body;
+        }
+    }
+
     private void showQuickActions() {
         String[] items = {
             "Open HUD", "Speak (Voice)", "Chat input", "Run self-heal", "Recheck health",
             "Fix connection", "Change server URL", "Copy start command", "Copy diagnostics",
-            "Share diagnostics", "Local help", "Open Termux", "Clear WebView data"
+            "Share diagnostics", "Local help", "Open Termux", "Clear WebView data",
+            "Persistent memory", "Skill Forge"
         };
         new AlertDialog.Builder(this)
                 .setTitle("Quick actions")
@@ -1041,6 +1269,8 @@ public class MainActivity extends Activity implements
                         case 10: showTextDialog("Local help", buildLocalHelp()); break;
                         case 11: openTermuxApp(); break;
                         case 12: if (hud != null) hud.clearWebData(); UiKit.toast(this, "WebView data cleared"); break;
+                        case 13: showMemoryDialog(); break;
+                        case 14: showSkillForgeDialog(); break;
                         default: break;
                     }
                 })
@@ -1142,7 +1372,11 @@ public class MainActivity extends Activity implements
                 + "Start: " + START_CMD + "\n\n"
                 + "Deep links: agentdeck://set-server, agentdeck://fix-connection, "
                 + "agentdeck://local-diagnostics, agentdeck://quick-actions, agentdeck://recheck-health,\n"
+                + "mcu://state, mcu://diag, mcu://reset, mcu://theme, mcu://memory, mcu://skills,\n"
                 + "jarvis://tab/chat, jarvis://speak?text=hello\n\n"
+                + "Persistent memory: say 'remember …' or 'recall', or use System › Memory.\n"
+                + "Skill Forge: reusable prompt templates (no code execution) in System › Skill forge.\n"
+                + "Guardrails: secrets and clipboard contents are never read or stored; memory rejects tokens/keys.\n"
                 + "Legacy JS bridges: DeckBridge, DeckNative, JarvisNative.\n"
                 + "Mic audio is sent to /api/voice/turn (or /api/voice/transcribe for dictation) and never retained.";
     }
@@ -1225,6 +1459,31 @@ public class MainActivity extends Activity implements
     @Override public String bridgeGetMcuTelemetry() { return fsm.telemetry().toJson(appVersion()); }
     @Override public void bridgeResetMcu() { ui.post(() -> { fsm.reset(); UiKit.toast(this, "MCU core reset"); }); }
     @Override public void bridgeSetMcuTheme(String theme) { ui.post(() -> { prefs.setTheme(theme); applyMcuTheme(); }); }
+    @Override public void bridgeShowMemory() { ui.post(this::showMemoryDialog); }
+    @Override public void bridgeShowSkillForge() { ui.post(this::showSkillForgeDialog); }
+    @Override public String bridgeRemember(String key, String value) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("key", key); o.put("value", value);
+            return blockingApi("POST", "api/memory", o.toString()).body;
+        } catch (Exception e) { return "{\"ok\":false,\"error\":\"" + e.getMessage() + "\"}"; }
+    }
+    @Override public String bridgeRecall() { return blockingApi("GET", "api/memory", null).body; }
+    @Override public String bridgeForgeSkill(String name, String prompt) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("name", name); o.put("prompt", prompt);
+            return blockingApi("POST", "api/skills", o.toString()).body;
+        } catch (Exception e) { return "{\"ok\":false,\"error\":\"" + e.getMessage() + "\"}"; }
+    }
+    @Override public String bridgeRunSkill(String name) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("name", name);
+            o.put("agent", chatPanel().getAgent());
+            return blockingApi("POST", "api/skills/run", o.toString()).body;
+        } catch (Exception e) { return "{\"ok\":false,\"error\":\"" + e.getMessage() + "\"}"; }
+    }
     @Override public void bridgeCopyText(String text) { copyText("JARVIS", text, false); }
     @Override public void bridgeShareText(String title, String text) { shareText(title, text); }
     @Override public void bridgeSpeak(String text, float rate) { tts.speak(text, rate); }

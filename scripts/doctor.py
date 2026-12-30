@@ -95,6 +95,25 @@ def main() -> int:
         ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
     except Exception as e:
         ok &= check(False, "Thinking Orbs bundle served", str(e))
+    try:
+        mem = json.loads(urllib.request.urlopen(base + "/api/memory", timeout=3).read())
+        skl = json.loads(urllib.request.urlopen(base + "/api/skills", timeout=3).read())
+        ok &= check(mem.get("ok") is True and skl.get("ok") is True,
+                    "memory & skill forge endpoints", f"{mem.get('count', 0)} memories, {skl.get('count', 0)} skills")
+    except Exception as e:
+        ok &= check(False, "memory & skill forge endpoints", str(e))
+    try:
+        probe = urllib.request.Request(base + "/api/memory",
+            data=json.dumps({"key": "secret-probe", "value": "sk-" + "A" * 24}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            urllib.request.urlopen(probe, timeout=3).read()
+            guarded = False
+        except urllib.error.HTTPError as he:
+            guarded = he.code == 400
+        ok &= check(guarded, "memory secret guardrail", "rejects token/credential-shaped values")
+    except Exception as e:
+        ok &= check(False, "memory secret guardrail", str(e))
 
     # Local STT (Hex) ------------------------------------------------------
     stt = cfg.get("stt", {})

@@ -265,3 +265,21 @@
   `getMcuTelemetry` / `resetMcu` / `setMcuTheme` JS bridges.
 - Rebuilt, signed, installed, and launched v1.1.0 (versionCode 2, ~85 KB); verified
   live `/api/status`, `/api/health`, `/api/chat` polling from the app.
+
+### Persistent memory, Skill Forge & guardrails (v1.2.0, 2026-12-30)
+
+- Inspired by Buildonaut's Brahma AI for Android demo
+  ("An AI That Rewrites Its Code and Runs Your Phone (Free)"): re-implemented its
+  strongest ideas in our own stdlib server and native APK — no code/assets copied.
+- Added guarded persistent memory: `GET/POST /api/memory`, `DELETE /api/memory?key=…`,
+  plus instant local `remember …` and `recall` chat commands (bounded 200 entries in
+  gitignored `state/memory.json`, atomic writes).
+- Added deterministic Skill Forge: `GET/POST /api/skills`, `POST /api/skills/run`,
+  `DELETE /api/skills?name=…` (bounded 50 prompt templates, no code execution).
+- Added `SENSITIVE_RE` guardrail rejecting token/key/credential-shaped values on all
+  memory and skill writes (HTTP 400); `doctor.py` now verifies endpoints and guardrail.
+- APK v1.2.0 (versionCode 3, ~93 KB): System → Memory / Skill forge dialogs, chat `Plan`
+  and `Recall` chips, `mcu://memory` / `mcu://skills` deep links, and JS bridges
+  `showMemory`, `showSkillForge`, `remember`, `recall`, `forgeSkill`, `runSkill`.
+- Built, signed, installed, launched and verified live polling; `doctor.py` =
+  `OK (with 1 warning: OmniRoute unresponsive)`.

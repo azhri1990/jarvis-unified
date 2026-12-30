@@ -51,6 +51,13 @@ public final class HttpApi {
         return execute("GET", base + rel, null, null, null, timeoutMs, timeoutMs + 2000);
     }
 
+    public static Result executeDelete(String baseUrl, String pathAndQuery, int timeoutMs) {
+        String base = Prefs.normalizeUrl(baseUrl);
+        String rel = pathAndQuery == null ? "" : pathAndQuery;
+        if (rel.startsWith("/")) rel = rel.substring(1);
+        return execute("DELETE", base + rel, null, null, null, timeoutMs, timeoutMs + 2000);
+    }
+
     public static Result postJson(String baseUrl, String pathAndQuery, String json, int timeoutMs) {
         String base = Prefs.normalizeUrl(baseUrl);
         String rel = pathAndQuery == null ? "" : pathAndQuery;

@@ -41,7 +41,7 @@ public final class SystemPanel {
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         root.addView(title, bottomMargin(8));
 
-        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.1.0 · MCU core · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
+        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.2.0 · MCU core · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
         root.addView(versionLine, bottomMargin(8));
 
         LinearLayout diagCard = card("Diagnostics");
@@ -64,8 +64,13 @@ public final class SystemPanel {
         LinearLayout docsRow = UiKit.row(ctx);
         addAction(docsRow, "Docs", "docs");
         addAction(docsRow, "Fix conn", "fix");
-        addAction(docsRow, "Quick acts", "quick-actions");
+        addAction(docsRow, "Recheck", "refresh");
         root.addView(docsRow, bottomMargin(8));
+        LinearLayout skillRow = UiKit.row(ctx);
+        addAction(skillRow, "Memory", "memory");
+        addAction(skillRow, "Skill forge", "skills");
+        addAction(skillRow, "Quick acts", "quick-actions");
+        root.addView(skillRow, bottomMargin(8));
         LinearLayout actions2 = UiKit.row(ctx);
         addAction(actions2, "Copy start", "copy-start");
         addAction(actions2, "Open Termux", "open-termux");

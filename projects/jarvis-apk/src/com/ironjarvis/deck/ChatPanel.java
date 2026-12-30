@@ -73,7 +73,9 @@ public final class ChatPanel {
             {"Self-heal", "Run a self-heal summary and explain any degraded services."},
             {"Rebuild map", "Summarize REBUILD-MAP for the current stack."},
             {"OmniRoute", "Check OmniRoute status and what recovery command applies."},
-            {"Briefing", "Brief me on what JARVIS, ULTRON, Hex, and OpenCode are doing."}
+            {"Briefing", "Brief me on what JARVIS, ULTRON, Hex, and OpenCode are doing."},
+            {"Plan", "Break this task into a clear step-by-step plan and tell me the first action."},
+            {"Recall", "recall"}
         };
         for (String[] q : quick) {
             Button chip = UiKit.btn(ctx, q[0], UiKit.col(ctx, R.color.panel), UiKit.col(ctx, R.color.cyan_soft), UiKit.col(ctx, R.color.stroke));

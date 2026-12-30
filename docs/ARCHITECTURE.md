@@ -2,7 +2,7 @@
 
 ## Android client (`projects/jarvis-apk`)
 
-`com.ironjarvis.deck` (v1.1.0) is the canonical rebuilt APK: native Deck/Chat/Voice/System
+`com.ironjarvis.deck` (v1.2.0) is the canonical rebuilt APK: native Deck/Chat/Voice/System
 tabs plus a lazily-created, persistent WebView HUD tab. `JarvisFsm` is the single
 deterministic event-driven MCU core (legal transitions, watchdog, bounded trace, telemetry);
 `McuHudView` renders the Mark VII / Mark LV arc-reactor HUD with real audio-level spectrum
@@ -10,9 +10,11 @@ and waveform. Native tabs poll `/api/status` (5 s) and `/api/health` (15 s) only
 foregrounded with 60 s idle backoff; voice capture produces PCM16 WAV for local Hex STT
 (`/api/voice/turn`, `/api/voice/transcribe`) and replies use `Locale.UK` TTS with a
 self-echo guard. `DeckBridge`, `DeckNative` and `JarvisNative` expose the legacy bridge
-surface plus MCU telemetry/theming; `agentdeck://`, `jarvis://` and `mcu://` deep links
-route to recovery and core actions. The older `deck.agent.app` remains installed with its
-own signature and is not overwritten.
+surface plus MCU telemetry/theming, persistent memory, and Skill Forge; `agentdeck://`,
+`jarvis://` and `mcu://` deep links route to recovery and core actions. `server.py` owns
+guarded `state/memory.json` and `state/skills.json` (prompt templates only, no code
+execution; credential-shaped writes rejected with 400). The older `deck.agent.app` remains
+installed with its own signature and is not overwritten.
 
 ```
                     ┌──────────────────────────────────────┐

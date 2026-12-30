@@ -29,6 +29,12 @@ public final class JarvisBridge {
         String bridgeGetMcuTelemetry();
         void bridgeResetMcu();
         void bridgeSetMcuTheme(String theme);
+        void bridgeShowMemory();
+        void bridgeShowSkillForge();
+        String bridgeRemember(String key, String value);
+        String bridgeRecall();
+        String bridgeForgeSkill(String name, String prompt);
+        String bridgeRunSkill(String name);
         boolean bridgeIsOnline();
         void bridgeCopyText(String text);
         void bridgeShareText(String title, String text);
@@ -155,6 +161,40 @@ public final class JarvisBridge {
     @JavascriptInterface
     public void setMcuTheme(String theme) {
         try { host.bridgeSetMcuTheme(safeStr(theme, "mk7")); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void showMemory() {
+        try { host.bridgeShowMemory(); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void showSkillForge() {
+        try { host.bridgeShowSkillForge(); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String remember(String key, String value) {
+        try { return safeStr(host.bridgeRemember(safeStr(key, ""), safeStr(value, "")), "{}"); }
+        catch (Exception e) { return "{\"ok\":false,\"error\":\"" + safeStr(e.getMessage(), "error") + "\"}"; }
+    }
+
+    @JavascriptInterface
+    public String recall() {
+        try { return safeStr(host.bridgeRecall(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false,\"error\":\"" + safeStr(e.getMessage(), "error") + "\"}"; }
+    }
+
+    @JavascriptInterface
+    public String forgeSkill(String name, String prompt) {
+        try { return safeStr(host.bridgeForgeSkill(safeStr(name, ""), safeStr(prompt, "")), "{}"); }
+        catch (Exception e) { return "{\"ok\":false,\"error\":\"" + safeStr(e.getMessage(), "error") + "\"}"; }
+    }
+
+    @JavascriptInterface
+    public String runSkill(String name) {
+        try { return safeStr(host.bridgeRunSkill(safeStr(name, "")), "{}"); }
+        catch (Exception e) { return "{\"ok\":false,\"error\":\"" + safeStr(e.getMessage(), "error") + "\"}"; }
     }
 
     @JavascriptInterface

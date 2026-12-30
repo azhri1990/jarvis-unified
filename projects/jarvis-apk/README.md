@@ -7,9 +7,9 @@ key, so both apps can coexist during migration.
 
 - **Label:** JARVIS Deck
 - **Package:** `com.ironjarvis.deck`
-- **Version:** 1.1.0 (versionCode 2)
+- **Version:** 1.2.0 (versionCode 3)
 - **Min / target SDK:** 26 / 34
-- **Size:** ~85 KB
+- **Size:** ~93 KB
 - **Dependencies:** pure Android framework Java (no AndroidX, no Gradle, no native `.so`)
 
 ## MCU core + Mark VII / Mark LV cinematic HUD (v1.1.0)
@@ -32,6 +32,23 @@ key, so both apps can coexist during migration.
   deep links `mcu://state`, `mcu://diag`, `mcu://reset`, `mcu://theme`.
 - Visual grammar inspired by `mahueck/J.A.R.V.I.S.-Mk.-LV-AI-Assistant` (CC BY-NC 4.0):
   no code or assets copied; all rendering is original framework Java.
+
+## Persistent memory, Skill Forge & guardrails (v1.2.0)
+
+Feature direction credited to Buildonaut's Brahma AI for Android demo
+("An AI That Rewrites Its Code and Runs Your Phone (Free)"), re-implemented in our
+own stdlib server + native APK without copying code or assets:
+
+- **Persistent memory:** `GET/POST /api/memory`, `DELETE /api/memory?key=…`, plus
+  deterministic chat commands `remember …` and `recall` (instant local replies, no
+  gateway needed). APK: System → Memory or `mcu://memory`.
+- **Skill Forge:** `GET/POST /api/skills`, `POST /api/skills/run`, `DELETE /api/skills?name=…`.
+  Skills are reusable **prompt templates only** — no code generation, `eval`, `exec`, or
+  shell execution. APK: System → Skill forge or `mcu://skills`; chat quick chip `Plan`.
+- **Guardrails:** memory/skill writes reject credential-shaped values (`sk-…`, Bearer,
+  JWT, `mcp_token`, private keys, API key assignments) with HTTP 400. The APK never
+  reads the clipboard autonomously and never logs notification bodies or media names.
+- **Bridges:** `showMemory`, `showSkillForge`, `remember`, `recall`, `forgeSkill`, `runSkill`.
 
 ## Build
 
