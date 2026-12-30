@@ -27,6 +27,19 @@ iron-jarvis transcribe /path/to/audio.wav
 iron-jarvis stop
 ```
 
+### Android APK — JARVIS Deck
+
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v1.0.0, ~73 KB, pure
+framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
+provides native Deck/Chat/Voice/System tabs plus a persistent, non-reloading WebView HUD
+tab with Thinking Orbs, local Hex WAV voice turns, `Locale.UK` TTS, deep links, and
+legacy-compatible `DeckBridge` / `DeckNative` JS interfaces.
+
+```bash
+cd projects/jarvis-apk && ./build.sh
+# signed APK: dist/JarvisDeck-1.0.0.apk
+```
+
 Open the HUD at `http://127.0.0.1:8099/` (or install the JARVIS APK and point it at the
 local default; it expects this exact port and API). All 48 `.html` routes referenced by
 the APK (e.g. `agents.html`, `audit.html`, `models.html`, `usage.html`, `mobilebar.html`)

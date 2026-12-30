@@ -1,0 +1,1180 @@
+package com.ironjarvis.deck;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Vibrator;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public class MainActivity extends Activity implements
+        JarvisBridge.Host,
+        HudWebView.Callbacks,
+        DeckPanel.Callback,
+        ChatPanel.Callback,
+        VoicePanel.Callback,
+        SystemPanel.Callback,
+        VoiceRecorder.Listener,
+        TtsEngine.Listener {
+
+    private static final int TAB_DECK = 0, TAB_CHAT = 1, TAB_VOICE = 2, TAB_HUD = 3, TAB_SYSTEM = 4;
+    private static final String[] TAB_NAMES = {"Deck", "Chat", "Voice", "HUD", "System"};
+    private static final int REQ_MIC_PERMISSION = 2001;
+    private static final int REQ_FILE_CHOOSER = 2002;
+    private static final String START_CMD = "cd /workspace/iron-jarvis && ./bin/iron-jarvis start";
+    private static final String CHANNEL_ID = "jarvis_deck";
+
+    private Prefs prefs;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newFixedThreadPool(3, r -> {
+        Thread t = new Thread(r, "jarvis-io");
+        t.setDaemon(true);
+        return t;
+    });
+    private ScheduledExecutorService poller;
+
+    private LinearLayout rootView;
+    private FrameLayout contentPane;
+    private TextView headerUrl;
+    private TextView headerStatus;
+    private final Button[] navButtons = new Button[5];
+    private final View[] tabViews = new View[5];
+
+    private DeckPanel deckPanel;
+    private ChatPanel chatPanel;
+    private VoicePanel voicePanel;
+    private SystemPanel systemPanel;
+    private HudWebView hud;
+    private TtsEngine tts;
+    private VoiceRecorder recorder;
+    private ValueCallback<Uri[]> fileChooserCallback;
+    private Runnable pendingMicRunnable;
+
+    private int currentTab = TAB_DECK;
+    private final AtomicBoolean chatBusy = new AtomicBoolean(false);
+    private final AtomicBoolean dictateMode = new AtomicBoolean(false);
+    private volatile JSONObject lastHealth;
+    private volatile JSONObject lastStatus;
+    private volatile boolean online = false;
+    private volatile long lastLatency = -1;
+    private volatile String orbState = "idle";
+    private volatile String orbDetail = "";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = new Prefs(this);
+        recorder = new VoiceRecorder();
+        tts = new TtsEngine(this, this);
+
+        LinearLayout root = UiKit.col(this);
+        root.setBackgroundColor(UiKit.col(this, R.color.bg_deep));
+
+        LinearLayout header = UiKit.row(this);
+        header.setBackgroundColor(UiKit.col(this, R.color.bg_bar));
+        header.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8));
+        LinearLayout headCol = UiKit.col(this);
+        TextView appName = UiKit.tv(this, "J.A.R.V.I.S.", 15f, UiKit.col(this, R.color.cyan));
+        appName.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        headerUrl = UiKit.tv(this, prefs.url(), 10.5f, UiKit.col(this, R.color.muted));
+        headerUrl.setSingleLine(true);
+        headCol.addView(appName);
+        headCol.addView(headerUrl);
+        header.addView(headCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        headerStatus = UiKit.pill(this, "CHECKING", UiKit.col(this, R.color.panel), UiKit.col(this, R.color.muted));
+        header.addView(headerStatus);
+        root.addView(header);
+
+        FrameLayout content = new FrameLayout(this);
+        content.setBackgroundColor(UiKit.col(this, R.color.bg_deep));
+        root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        rootView = root;
+        contentPane = content;
+
+        LinearLayout nav = UiKit.row(this);
+        nav.setBackgroundColor(UiKit.col(this, R.color.bg_bar));
+        nav.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 4), UiKit.dp(this, 2), UiKit.dp(this, 4));
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            Button b = UiKit.btn(this, TAB_NAMES[i], UiKit.col(this, R.color.bg_bar), UiKit.col(this, R.color.muted), 0);
+            b.setTextSize(11.5f);
+            b.setMinimumHeight(UiKit.dp(this, 46));
+            b.setOnClickListener(v -> selectTab(idx));
+            navButtons[i] = b;
+            nav.addView(b, UiKit.weightLp(1f, this, 2));
+        }
+        root.addView(nav);
+        setContentView(root);
+
+        applyKeepAwake(prefs.keepAwake());
+        selectTab(TAB_DECK);
+        handleIntent(getIntent());
+        refreshHealth();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        startPolling();
+        if (hud != null) hud.onResumeWebView();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        stopPolling();
+        if (hud != null) hud.onPauseWebView();
+        if (recorder.isRecording()) recorder.cancel();
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopPolling();
+        recorder.release();
+        tts.shutdown();
+        if (hud != null) hud.destroy();
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (currentTab != TAB_DECK) {
+            selectTab(TAB_DECK);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE_CHOOSER && fileChooserCallback != null) {
+            ValueCallback<Uri[]> cb = fileChooserCallback;
+            fileChooserCallback = null;
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && data != null) {
+                String dataString = data.getDataString();
+                if (dataString != null) {
+                    results = new Uri[]{Uri.parse(dataString)};
+                } else {
+                    ClipData clip = data.getClipData();
+                    if (clip != null && clip.getItemCount() > 0) {
+                        results = new Uri[clip.getItemCount()];
+                        for (int i = 0; i < clip.getItemCount(); i++) {
+                            results[i] = clip.getItemAt(i).getUri();
+                        }
+                    }
+                }
+            }
+            cb.onReceiveValue(results);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MIC_PERMISSION && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            Runnable r = pendingMicRunnable;
+            pendingMicRunnable = null;
+            if (r != null) r.run();
+        } else if (requestCode == REQ_MIC_PERMISSION) {
+            pendingMicRunnable = null;
+            voicePanel().setStatus("Microphone permission denied", "error");
+            UiKit.toast(this, "RECORD_AUDIO permission denied");
+        }
+    }
+
+    // ---- Tab management ----
+
+    private void selectTab(int idx) {
+        currentTab = idx;
+        contentPane.removeAllViews();
+        View v = tabView(idx);
+        contentPane.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        for (int i = 0; i < 5; i++) {
+            boolean active = i == idx;
+            navButtons[i].setTextColor(active ? UiKit.col(this, R.color.cyan) : UiKit.col(this, R.color.muted));
+            navButtons[i].setBackgroundColor(active ? UiKit.col(this, R.color.panel) : UiKit.col(this, R.color.bg_bar));
+        }
+        if (idx == TAB_DECK) updatePanels();
+        if (idx == TAB_CHAT) syncChatHistory(false);
+        if (idx == TAB_SYSTEM) updateSystemPanel();
+        if (idx == TAB_HUD) {
+            HudWebView h = getHud();
+            if (h.getWebView() != null && (h.getWebView().getUrl() == null || h.getWebView().getUrl().length() == 0)) {
+                h.loadHome(); // first open only: attached before load, never reloads on tab switches
+            } else {
+                h.onResumeWebView();
+            }
+        }
+    }
+
+    private View tabView(int idx) {
+        if (tabViews[idx] != null) return tabViews[idx];
+        View v;
+        switch (idx) {
+            case TAB_DECK:
+                deckPanel = new DeckPanel(this, this);
+                v = deckPanel.getView();
+                break;
+            case TAB_CHAT:
+                chatPanel = new ChatPanel(this, this);
+                v = chatPanel.getView();
+                break;
+            case TAB_VOICE:
+                voicePanel = new VoicePanel(this, this);
+                v = voicePanel.getView();
+                break;
+            case TAB_HUD:
+                v = getHud().getView();
+                break;
+            case TAB_SYSTEM:
+                systemPanel = new SystemPanel(this, this);
+                v = systemPanel.getView();
+                break;
+            default:
+                deckPanel = new DeckPanel(this, this);
+                v = deckPanel.getView();
+                break;
+        }
+        tabViews[idx] = v;
+        return v;
+    }
+
+    private DeckPanel deckPanel() {
+        if (deckPanel == null) tabView(TAB_DECK);
+        return deckPanel;
+    }
+
+    private ChatPanel chatPanel() {
+        if (chatPanel == null) tabView(TAB_CHAT);
+        return chatPanel;
+    }
+
+    private VoicePanel voicePanel() {
+        if (voicePanel == null) tabView(TAB_VOICE);
+        return voicePanel;
+    }
+
+    private SystemPanel systemPanel() {
+        if (systemPanel == null) tabView(TAB_SYSTEM);
+        return systemPanel;
+    }
+
+    private HudWebView getHud() {
+        if (hud == null) hud = new HudWebView(this, this);
+        return hud;
+    }
+
+    // ---- Polling & status ----
+
+    private void startPolling() {
+        stopPolling();
+        poller = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "jarvis-poller");
+            t.setDaemon(true);
+            return t;
+        });
+        poller.scheduleWithFixedDelay(this::refreshStatus, 0, 5, TimeUnit.SECONDS);
+        poller.scheduleWithFixedDelay(this::refreshHealth, 3, 15, TimeUnit.SECONDS);
+    }
+
+    private void stopPolling() {
+        if (poller != null) {
+            poller.shutdownNow();
+            poller = null;
+        }
+    }
+
+    private void refreshStatus() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/status", 4000);
+            if (r.ok()) {
+                try {
+                    JSONObject obj = new JSONObject(r.body);
+                    lastStatus = obj;
+                    JSONObject orb = obj.optJSONObject("orb");
+                    if (orb != null) {
+                        orbState = orb.optString("state", "idle");
+                        orbDetail = orb.optString("detail", "");
+                    }
+                    ui.post(this::updatePanels);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    private void refreshHealth() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/health", 6000);
+            boolean ok = r.ok();
+            JSONObject parsed = null;
+            if (ok) {
+                try {
+                    parsed = new JSONObject(r.body);
+                    if (parsed.has("ok") && !parsed.optBoolean("ok")) ok = false;
+                } catch (Exception e) {
+                    ok = false;
+                }
+            }
+            final JSONObject health = ok ? parsed : null;
+            final boolean isOnline = ok;
+            final long ms = r.ms;
+            final String summary = r.summary();
+            ui.post(() -> {
+                online = isOnline;
+                lastLatency = ms;
+                if (health != null) {
+                    lastHealth = health;
+                    prefs.saveHealthJson(health.toString());
+                    JSONObject orb = health.optJSONObject("orb");
+                    if (orb != null) {
+                        orbState = orb.optString("state", "idle");
+                        orbDetail = orb.optString("detail", "");
+                    }
+                }
+                prefs.recordHealth(isOnline, summary, ms);
+                updatePanels();
+                if (hud != null && hud.getWebView() != null && hud.getWebView().getUrl() == null) {
+                    hud.loadHome();
+                }
+            });
+        });
+    }
+
+    private void updatePanels() {
+        String label = online ? "ONLINE" : "OFFLINE";
+        int color = online ? UiKit.col(this, R.color.ok) : UiKit.col(this, R.color.err);
+        headerStatus.setText(online ? "ONLINE · " + lastLatency + "ms" : "OFFLINE");
+        headerStatus.setTextColor(color);
+        headerUrl.setText(prefs.url() + (online ? "" : " (unreachable)"));
+        if (deckPanel != null) deckPanel.update(online, lastHealth, lastStatus, tts.getVoiceSummary());
+        if (systemPanel != null) updateSystemPanel();
+    }
+
+    private void updateSystemPanel() {
+        if (systemPanel == null) return;
+        String diag = "server=" + prefs.url() + "\nonline=" + online + " · latency=" + lastLatency + "ms"
+                + "\norb=" + orbState + " · " + orbDetail
+                + "\ntts=" + tts.getVoiceSummary()
+                + "\nmic=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? "granted" : "denied")
+                + "\nversion=" + appVersion();
+        systemPanel.update(diag, prefs.savedServersJson(), prefs.lastHealthJson());
+    }
+
+    // ---- Panels callbacks ----
+
+    @Override
+    public void onDeckAction(String action) {
+        switch (action) {
+            case "refresh": refreshHealth(); refreshStatus(); break;
+            case "speak": selectTab(TAB_VOICE); toggleMic(); break;
+            case "chat": selectTab(TAB_CHAT); chatPanel().focusInput(); break;
+            case "hud": selectTab(TAB_HUD); break;
+            case "selfheal": runSelfHeal(); break;
+            case "briefing":
+                selectTab(TAB_CHAT);
+                sendChat("jarvis", "Give me a concise briefing on the current stack status and any degraded services.");
+                break;
+            case "system": selectTab(TAB_SYSTEM); break;
+            case "fix": fixConnection(); break;
+            case "settings": showServerDialog(); break;
+            case "docs": showDocsDialog(); break;
+            default: break;
+        }
+    }
+
+    @Override
+    public void onChatSend(String agent, String text) {
+        sendChat(agent, text);
+    }
+
+    @Override
+    public void onChatMic() {
+        selectTab(TAB_VOICE);
+        dictateMode.set(true);
+        voicePanel().setDictating(true);
+        toggleMic();
+    }
+
+    @Override
+    public void onChatRefreshHistory() {
+        syncChatHistory(true);
+    }
+
+    @Override
+    public void onSystemAction(String action) {
+        switch (action) {
+            case "refresh": refreshHealth(); refreshStatus(); break;
+            case "selfheal": runSelfHeal(); break;
+            case "docs": showDocsDialog(); break;
+            case "copy-start": copyText("Start command", START_CMD, true); break;
+            case "open-termux": openTermuxApp(); break;
+            case "settings": showServerDialog(); break;
+            case "clear-web":
+                if (hud != null) hud.clearWebData();
+                UiKit.toast(this, "WebView data cleared");
+                break;
+            case "clear-servers":
+                prefs.clearConnHistory();
+                updateSystemPanel();
+                UiKit.toast(this, "Connection history cleared");
+                break;
+            default: break;
+        }
+    }
+
+    @Override
+    public void onVoiceAction(String action) {
+        switch (action) {
+            case "toggle-mic": toggleMic(); break;
+            case "dictate":
+                dictateMode.set(!dictateMode.get());
+                voicePanel().setDictating(dictateMode.get());
+                break;
+            case "stop-tts": tts.stop(); break;
+            default: break;
+        }
+    }
+
+    // ---- Chat ----
+
+    private void syncChatHistory(boolean toast) {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/chat", 6000);
+            if (!r.ok()) {
+                ui.post(() -> {
+                    if (toast) UiKit.toast(this, "Could not sync chat history: " + r.summary());
+                    return;
+                });
+                return;
+            }
+            try {
+                JSONObject obj = new JSONObject(r.body);
+                JSONArray arr = obj.optJSONArray("messages");
+                ui.post(() -> chatPanel().loadHistory(arr));
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void sendChat(String agent, String text) {
+        if (text == null || text.trim().length() == 0) return;
+        if (!chatBusy.compareAndSet(false, true)) {
+            UiKit.toast(this, "Already processing a request");
+            return;
+        }
+        final String msg = text.trim();
+        final String ag = agent == null ? "jarvis" : agent;
+        chatPanel().appendMessage("user", msg, ag);
+        chatPanel().setSending(true, "JARVIS is thinking…");
+        io.execute(() -> {
+            JSONObject body = new JSONObject();
+            try {
+                body.put("message", msg);
+                body.put("agent", ag);
+            } catch (Exception ignored) {
+            }
+            HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/chat", body.toString(), 45000);
+            String reply = null;
+            String meta = "";
+            if (r.ok()) {
+                try {
+                    JSONObject res = new JSONObject(r.body);
+                    reply = res.optString("reply", "");
+                    String source = res.optString("source", "local");
+                    int lat = res.optInt("latency_ms", -1);
+                    meta = ag + " · " + source + (lat >= 0 ? " · " + lat + "ms" : "");
+                } catch (Exception ignored) {
+                }
+            }
+            if (reply == null || reply.length() == 0) {
+                reply = "Connection issue: " + r.summary() + ". Check server or try Fix conn.";
+                meta = "local error";
+            }
+            final String finalReply = reply;
+            final String finalMeta = meta;
+            ui.post(() -> {
+                chatBusy.set(false);
+                chatPanel().setSending(false, "");
+                chatPanel().appendMessage("assistant", finalReply, finalMeta);
+                if (prefs.autoSpeak() && prefs.ttsEnabled()) tts.speak(finalReply, 1.0f);
+            });
+        });
+    }
+
+    // ---- Voice & recorder ----
+
+    private void toggleMic() {
+        if (recorder.isRecording()) {
+            recorder.stop();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingMicRunnable = this::startMicCapture;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_PERMISSION);
+            return;
+        }
+        startMicCapture();
+    }
+
+    private void startMicCapture() {
+        tts.stop();
+        voicePanel().setRecording(true);
+        voicePanel().setStatus("Listening… auto-stops on silence", "listening");
+        vibrate(35);
+        recorder.start(this);
+    }
+
+    @Override
+    public void onRecordingState(boolean recording) {
+        voicePanel().setRecording(recording);
+    }
+
+    @Override
+    public void onAudioLevel(float normalizedLevel) {
+        voicePanel().setLevel(normalizedLevel);
+    }
+
+    @Override
+    public void onAudioCancelled() {
+        voicePanel().setStatus("Recording cancelled", "idle");
+        voicePanel().setLevel(0f);
+    }
+
+    @Override
+    public void onAudioError(String message) {
+        voicePanel().setStatus("Mic error: " + message, "error");
+        voicePanel().setLevel(0f);
+        UiKit.toast(this, "Mic error: " + message);
+    }
+
+    @Override
+    public void onAudioReady(byte[] wav, int sampleRate, long durationMs, boolean autoStopped) {
+        voicePanel().setLevel(0f);
+        if (wav == null || wav.length < 1024) {
+            voicePanel().setStatus("Too short — tap to speak again", "idle");
+            return;
+        }
+        final boolean dictate = dictateMode.getAndSet(false);
+        voicePanel().setDictating(false);
+        voicePanel().setStatus("Transcribing with Hex…", "working");
+        final int rate = sampleRate;
+        io.execute(() -> {
+            String path = dictate ? "api/voice/transcribe" : "api/voice/turn";
+            HttpApi.Result r = HttpApi.postAudio(prefs.url(), path, wav, "jarvis-voice.wav", "en", 90000);
+            String transcript = "";
+            String reply = "";
+            String meta = "Hex · " + (wav.length / 1024) + "KB / " + durationMs + "ms";
+            boolean ok = r.ok();
+            if (ok) {
+                try {
+                    JSONObject res = new JSONObject(r.body);
+                    transcript = res.optString("transcript", res.optString("text", ""));
+                    reply = res.optString("reply", "");
+                    if (res.optBoolean("no_speech", false)) ok = false;
+                    meta += " · " + res.optString("source", "hex")
+                            + (res.has("latency_ms") ? " · STT " + res.optInt("latency_ms") + "ms" : "");
+                } catch (Exception ignored) {
+                    ok = false;
+                }
+            }
+            final boolean finalOk = ok;
+            final String finalTranscript = transcript;
+            final String finalReply = reply;
+            final String finalMeta = meta;
+            final String finalStatus = r.summary();
+            ui.post(() -> {
+                if (!finalOk) {
+                    voicePanel().setStatus("Voice error: " + finalStatus, "error");
+                    voicePanel().setTranscript(finalTranscript);
+                    return;
+                }
+                voicePanel().setStatus("Done · tap to speak again", "idle");
+                voicePanel().setTranscript(finalTranscript.length() > 0 ? finalTranscript : "(no speech detected)");
+                if (dictate) {
+                    chatPanel().setInputText((chatPanel().getInputText() + " " + finalTranscript).trim());
+                    selectTab(TAB_CHAT);
+                    chatPanel().focusInput();
+                    UiKit.toast(this, "Dictation added to chat input");
+                    return;
+                }
+                voicePanel().setReply(finalReply, finalMeta);
+                chatPanel().appendMessage("user", finalTranscript, "voice");
+                chatPanel().appendMessage("assistant", finalReply, "voice");
+                if (prefs.ttsEnabled() && prefs.autoSpeak() && finalReply.length() > 0) {
+                    tts.speak(finalReply, 1.0f);
+                }
+            });
+        });
+    }
+
+    @Override
+    public void onTtsSpeaking(boolean speaking) {
+        if (speaking) {
+            voicePanel().setStatus("Speaking…", "speaking");
+        } else if (!recorder.isRecording()) {
+            voicePanel().setStatus(online ? "Ready · tap to speak" : "Offline · tap to speak", online ? "idle" : "offline");
+        }
+    }
+
+    // ---- HudWebView callbacks ----
+
+    @Override
+    public String serverBaseUrl() {
+        return prefs.url();
+    }
+
+    @Override
+    public void onDeepLink(Uri uri) {
+        handleAgentUri(uri);
+    }
+
+    @Override
+    public void onOpenExternal(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(i);
+        } catch (Exception e) {
+            UiKit.toast(this, "Cannot open link");
+        }
+    }
+
+    @Override
+    public boolean onGrantAudioPermission(PermissionRequest request) {
+        String[] res = request.getResources();
+        if (res == null) return false;
+        boolean wantsAudio = false;
+        for (String r : res) {
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsAudio = true;
+        }
+        return wantsAudio && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public boolean onShowFileChooser(ValueCallback<Uri[]> callback) {
+        fileChooserCallback = callback;
+        try {
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            startActivityForResult(Intent.createChooser(i, "Choose file"), REQ_FILE_CHOOSER);
+            return true;
+        } catch (Exception e) {
+            fileChooserCallback = null;
+            return false;
+        }
+    }
+
+    @Override
+    public void onHudLoadState(boolean loading, String message) {
+    }
+
+    @Override
+    public void onRenderProcessRecovered() {
+        UiKit.toast(this, "HUD WebView recovered");
+    }
+
+    @Override
+    public JarvisBridge.Host bridgeHost() {
+        return this;
+    }
+
+    // ---- Deep links ----
+
+    private void handleIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri uri = intent.getData();
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.US);
+        if (scheme.equals("agentdeck") || scheme.equals("jarvis")) {
+            handleAgentUri(uri);
+        }
+    }
+
+    private void handleAgentUri(Uri uri) {
+        String host = uri.getHost();
+        if (host == null || host.length() == 0) {
+            String path = uri.getPath();
+            if (path != null && path.startsWith("/")) host = path.substring(1).split("/")[0];
+        }
+        if (host == null) host = "";
+        host = host.toLowerCase(Locale.US);
+        try {
+            switch (host) {
+                case "set-server":
+                case "settings":
+                    showServerDialog();
+                    break;
+                case "fix-connection":
+                    fixConnection();
+                    break;
+                case "copy-start":
+                    copyText("Start command", START_CMD, true);
+                    break;
+                case "open-termux":
+                    openTermuxApp();
+                    break;
+                case "local-diagnostics":
+                    showTextDialog("Local diagnostics", buildDiagnosticsJson());
+                    break;
+                case "recheck-health":
+                    refreshHealth();
+                    refreshStatus();
+                    UiKit.toast(this, "Rechecking server health…");
+                    break;
+                case "reload-hud":
+                    selectTab(TAB_HUD);
+                    getHud().reloadHome();
+                    break;
+                case "local-help":
+                    showTextDialog("Local help", buildLocalHelp());
+                    break;
+                case "copy-diagnostics":
+                    copyText("Diagnostics", buildDiagnosticsJson(), true);
+                    break;
+                case "share-diagnostics":
+                    shareText("JARVIS diagnostics", buildDiagnosticsJson());
+                    break;
+                case "selfheal-last":
+                    showLastSelfHeal();
+                    break;
+                case "quick-actions":
+                    showQuickActions();
+                    break;
+                case "deck":
+                    selectTab(TAB_DECK);
+                    break;
+                case "chat":
+                    selectTab(TAB_CHAT);
+                    break;
+                case "voice":
+                    selectTab(TAB_VOICE);
+                    break;
+                case "hud":
+                case "home":
+                case "":
+                    selectTab(TAB_HUD);
+                    break;
+                case "system":
+                    selectTab(TAB_SYSTEM);
+                    break;
+                case "speak":
+                    tts.speak(uri.getQueryParameter("text"), 1.0f);
+                    break;
+                default:
+                    selectTab(TAB_DECK);
+                    break;
+            }
+        } catch (Exception e) {
+            UiKit.toast(this, "Deep link error: " + e.getMessage());
+        }
+    }
+
+    // ---- Dialogs & actions ----
+
+    private void showServerDialog() {
+        LinearLayout form = UiKit.col(this);
+        form.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 8), UiKit.dp(this, 18), UiKit.dp(this, 8));
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setText(prefs.url());
+        input.setSingleLine(true);
+        input.setHint("http://127.0.0.1:8099/");
+        form.addView(input);
+        TextView hint = UiKit.tv(this, "Local: http://127.0.0.1:8099/ · LAN: http://<phone-ip>:8099/", 11f, UiKit.col(this, R.color.muted));
+        hint.setPadding(0, UiKit.dp(this, 6), 0, 0);
+        form.addView(hint);
+        new AlertDialog.Builder(this)
+                .setTitle("Server URL")
+                .setView(form)
+                .setPositiveButton("Save", (d, w) -> {
+                    String url = input.getText().toString().trim();
+                    if (url.length() == 0) url = Prefs.DEFAULT_URL;
+                    prefs.setUrl(url);
+                    updatePanels();
+                    if (hud != null) hud.loadHome();
+                    refreshHealth();
+                })
+                .setNeutralButton("Presets", (d, w) -> showPresetsDialog())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showPresetsDialog() {
+        List<String> urls = new ArrayList<>();
+        for (String u : Prefs.PRESET_URLS) if (!urls.contains(u)) urls.add(u);
+        try {
+            JSONArray saved = new JSONArray(prefs.savedServersJson());
+            for (int i = 0; i < saved.length(); i++) {
+                String u = saved.optString(i, "");
+                if (u.length() > 0 && !urls.contains(u)) urls.add(u);
+            }
+        } catch (Exception ignored) {
+        }
+        String[] items = urls.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("Server presets")
+                .setItems(items, (d, which) -> {
+                    prefs.setUrl(items[which]);
+                    updatePanels();
+                    if (hud != null) hud.loadHome();
+                    refreshHealth();
+                })
+                .show();
+    }
+
+    private void showDocsDialog() {
+        String[] docs = {"README", "REBUILD-MAP", "architecture", "CHANGELOG", "device-map"};
+        new AlertDialog.Builder(this)
+                .setTitle("Stack docs")
+                .setItems(docs, (d, which) -> fetchDoc(docs[which]))
+                .show();
+    }
+
+    private void fetchDoc(String name) {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/docs?name=" + HttpApi.encode(name), 8000);
+            final String text = r.ok() ? r.body : ("Could not load " + name + ": " + r.summary());
+            ui.post(() -> showTextDialog(name, text));
+        });
+    }
+
+    private void showTextDialog(String title, String text) {
+        LinearLayout box = UiKit.col(this);
+        box.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 8));
+        TextView tv = UiKit.mono(this, text == null ? "" : text, 11.5f, UiKit.col(this, R.color.text));
+        tv.setTextIsSelectable(true);
+        box.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(box)
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Copy", (d, w) -> copyText(title, text, false))
+                .show();
+    }
+
+    private void showQuickActions() {
+        String[] items = {
+            "Open HUD", "Speak (Voice)", "Chat input", "Run self-heal", "Recheck health",
+            "Fix connection", "Change server URL", "Copy start command", "Copy diagnostics",
+            "Share diagnostics", "Local help", "Open Termux", "Clear WebView data"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Quick actions")
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0: selectTab(TAB_HUD); break;
+                        case 1: selectTab(TAB_VOICE); toggleMic(); break;
+                        case 2: selectTab(TAB_CHAT); chatPanel().focusInput(); break;
+                        case 3: runSelfHeal(); break;
+                        case 4: refreshHealth(); refreshStatus(); break;
+                        case 5: fixConnection(); break;
+                        case 6: showServerDialog(); break;
+                        case 7: copyText("Start command", START_CMD, true); break;
+                        case 8: copyText("Diagnostics", buildDiagnosticsJson(), true); break;
+                        case 9: shareText("JARVIS diagnostics", buildDiagnosticsJson()); break;
+                        case 10: showTextDialog("Local help", buildLocalHelp()); break;
+                        case 11: openTermuxApp(); break;
+                        case 12: if (hud != null) hud.clearWebData(); UiKit.toast(this, "WebView data cleared"); break;
+                        default: break;
+                    }
+                })
+                .show();
+    }
+
+    private void runSelfHeal() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/selfheal/run", "{}", 12000);
+            String text;
+            if (r.ok()) {
+                try {
+                    JSONObject j = new JSONObject(r.body);
+                    JSONArray issues = j.optJSONArray("issues");
+                    int n = issues == null ? 0 : issues.length();
+                    text = "healthy=" + j.optInt("healthy", -1) + " · issues=" + n
+                            + (n > 0 ? "\n" + issues.toString(2) : "\nAll services healthy or auth-required.");
+                } catch (Exception e) {
+                    text = r.body;
+                }
+            } else {
+                text = "Self-heal failed: " + r.summary();
+            }
+            final String report = text;
+            ui.post(() -> showTextDialog("Self-heal report", report));
+        });
+    }
+
+    private void showLastSelfHeal() {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), "api/selfheal/last", 6000);
+            final String text = r.ok() ? r.body : ("No last self-heal: " + r.summary());
+            ui.post(() -> showTextDialog("Self-heal last", text));
+        });
+    }
+
+    private void fixConnection() {
+        io.execute(() -> {
+            List<String> candidates = new ArrayList<>();
+            candidates.add(prefs.url());
+            for (String u : Prefs.PRESET_URLS) if (!candidates.contains(u)) candidates.add(u);
+            String winner = null;
+            HttpApi.Result best = null;
+            for (String u : candidates) {
+                HttpApi.Result r = HttpApi.get(u, "api/version", 2000);
+                if (r.ok() && r.body.contains("iron-jarvis")) {
+                    winner = u;
+                    best = r;
+                    break;
+                }
+            }
+            final String chosen = winner;
+            final String detail = best == null ? "No reachable iron-jarvis server on loopback or LAN presets." : "Reachable in " + best.ms + "ms";
+            ui.post(() -> {
+                if (chosen != null) {
+                    prefs.setUrl(chosen);
+                    updatePanels();
+                    if (hud != null) hud.loadHome();
+                    refreshHealth();
+                    UiKit.toast(this, "Connected: " + chosen);
+                } else {
+                    showTextDialog("Fix connection", "No reachable HUD server.\n" + detail
+                            + "\n\nStart locally:\n" + START_CMD
+                            + "\n\nThen tap Recheck health or Change server URL.");
+                }
+            });
+        });
+    }
+
+    private String buildDiagnosticsJson() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("app", "com.ironjarvis.deck");
+            o.put("version", appVersion());
+            o.put("server_url", prefs.url());
+            o.put("online", online);
+            o.put("latency_ms", lastLatency);
+            o.put("orb_state", orbState);
+            o.put("orb_detail", orbDetail);
+            o.put("tts", tts.getVoiceSummary());
+            o.put("last_status", prefs.lastStatusLine());
+            o.put("last_error", prefs.lastError());
+            o.put("sdk", Build.VERSION.SDK_INT);
+            o.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+            return o.toString(2);
+        } catch (Exception e) {
+            return "{\"error\":\"" + e.getMessage() + "\"}";
+        }
+    }
+
+    private String buildLocalHelp() {
+        return "JARVIS Deck · offline help\n\n"
+                + "Tabs: Deck (native status), Chat (local bridge), Voice (Hex STT + UK TTS), "
+                + "HUD (persistent WebView with Thinking Orbs), System (diagnostics).\n\n"
+                + "Server URL: " + prefs.url() + "\n"
+                + "Start: " + START_CMD + "\n\n"
+                + "Deep links: agentdeck://set-server, agentdeck://fix-connection, "
+                + "agentdeck://local-diagnostics, agentdeck://quick-actions, agentdeck://recheck-health,\n"
+                + "jarvis://tab/chat, jarvis://speak?text=hello\n\n"
+                + "Legacy JS bridges: DeckBridge, DeckNative, JarvisNative.\n"
+                + "Mic audio is sent to /api/voice/turn (or /api/voice/transcribe for dictation) and never retained.";
+    }
+
+    private void copyText(String label, String text, boolean toast) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText(label, text == null ? "" : text));
+            if (toast) UiKit.toast(this, label + " copied");
+        } catch (Exception e) {
+            UiKit.toast(this, "Clipboard unavailable");
+        }
+    }
+
+    private void shareText(String title, String text) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_SUBJECT, title);
+            i.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+            startActivity(Intent.createChooser(i, title));
+        } catch (Exception e) {
+            UiKit.toast(this, "Share unavailable");
+        }
+    }
+
+    private void openTermuxApp() {
+        try {
+            PackageManager pm = getPackageManager();
+            Intent i = pm.getLaunchIntentForPackage("com.termux");
+            if (i == null) {
+                UiKit.toast(this, "Termux not installed");
+                return;
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            UiKit.toast(this, "Cannot launch Termux");
+        }
+    }
+
+    private void vibrate(long ms) {
+        try {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) v.vibrate(ms);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void applyKeepAwake(boolean keep) {
+        if (keep) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void applyBrightness(int percent) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = percent < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                : Math.max(0.01f, Math.min(1.0f, percent / 100f));
+        getWindow().setAttributes(lp);
+    }
+
+    private String appVersion() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName + " (" + pi.versionCode + ")";
+        } catch (Exception e) {
+            return "1.0.0";
+        }
+    }
+
+    // ---- JarvisBridge.Host ----
+
+    @Override public String bridgeAppVersion() { return appVersion(); }
+    @Override public String bridgeServerUrl() { return prefs.url(); }
+    @Override public String bridgeLastHealth() { return prefs.lastHealthJson(); }
+    @Override public String bridgeStatusLine() { return prefs.lastStatusLine(); }
+    @Override public String bridgeSavedServers() { return prefs.savedServersJson(); }
+    @Override public String bridgeDiagnostics() { return buildDiagnosticsJson(); }
+    @Override public boolean bridgeIsOnline() { return online; }
+    @Override public void bridgeCopyText(String text) { copyText("JARVIS", text, false); }
+    @Override public void bridgeShareText(String title, String text) { shareText(title, text); }
+    @Override public void bridgeSpeak(String text, float rate) { tts.speak(text, rate); }
+    @Override public void bridgeStopSpeaking() { tts.stop(); }
+    @Override public void bridgeVibrate(long ms) { vibrate(ms); }
+    @Override public void bridgeReloadHud() { ui.post(() -> getHud().reloadHome()); }
+    @Override public boolean bridgeGoBack() {
+        if (hud == null) return false;
+        final AtomicBoolean did = new AtomicBoolean(false);
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        ui.post(() -> {
+            try { did.set(hud.goBack()); } finally { latch.countDown(); }
+        });
+        try { latch.await(1, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        return did.get();
+    }
+    @Override public void bridgeOpenServerSettings() { ui.post(this::showServerDialog); }
+    @Override public void bridgeOpenTermux() { ui.post(this::openTermuxApp); }
+    @Override public void bridgeOpenUrl(String url) { ui.post(() -> onOpenExternal(url)); }
+    @Override public void bridgeOpenTab(String name) {
+        ui.post(() -> {
+            for (int i = 0; i < 5; i++) {
+                if (TAB_NAMES[i].equalsIgnoreCase(name)) {
+                    selectTab(i);
+                    return;
+                }
+            }
+        });
+    }
+    @Override public void bridgeSetBrightness(int percent) { ui.post(() -> applyBrightness(percent)); }
+    @Override public void bridgeSetKeepAwake(boolean keep) { ui.post(() -> { prefs.setKeepAwake(keep); applyKeepAwake(keep); }); }
+    @Override public void bridgeSetStatus(String s) { ui.post(() -> UiKit.toast(this, s)); }
+    @Override public void bridgeSetOrbState(String state, String detail) {
+        ui.post(() -> {
+            orbState = state;
+            orbDetail = detail;
+            deckPanel().getOrb().setMode(state);
+            voicePanel().getOrb().setMode(state);
+        });
+    }
+    @Override public void bridgeStartVoice() { ui.post(() -> { selectTab(TAB_VOICE); toggleMic(); }); }
+    @Override public void bridgeStopVoice() { ui.post(() -> { if (recorder.isRecording()) recorder.stop(); }); }
+    @Override public void bridgeToast(String msg) { ui.post(() -> UiKit.toast(this, msg)); }
+    @Override public void bridgeNotify(String title, String message) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "JARVIS", NotificationManager.IMPORTANCE_DEFAULT);
+                nm.createNotificationChannel(ch);
+            }
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE);
+            android.app.Notification n = new android.app.Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle(title)
+                    .setContentText(message)
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build();
+            nm.notify(1001, n);
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public String bridgeShellInfo() {
+        return buildDiagnosticsJson();
+    }
+}

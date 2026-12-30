@@ -219,3 +219,31 @@
 - Pushed the canonical stack to GitHub `azhri1990/jarvis-unified` on non-destructive
   branch `iron-jarvis-unified` (`f29ae11`) using Termux's authenticated `gh`; existing
   `main` left untouched. PR: `https://github.com/azhri1990/jarvis-unified/pull/new/iron-jarvis-unified`.
+
+### Rebuilt JARVIS Deck APK + runtime hardening (2026-12-30)
+
+- Added `projects/jarvis-apk/` (`com.ironjarvis.deck`, "JARVIS Deck" v1.0.0, minSdk 26 /
+  targetSdk 34): clean-room pure framework Java APK built without Gradle or AndroidX via
+  `aapt2` + `javac` + `d8 --release` + `zipalign` + `apksigner` (`./build.sh`, ~73 KB).
+  Coexists with legacy `deck.agent.app` without signature-mismatch uninstall.
+- Native Deck/Chat/Voice/System tabs plus a lazily-created, non-reloading WebView HUD tab
+  with Thinking Orbs, hardware-accelerated native orb, live service pills, `/api/chat`
+  bubbles with `jarvis`/`ultron` toggle, PCM16 WAV mic with adaptive VAD auto-stop to Hex
+  STT (`/api/voice/turn`, `/api/voice/transcribe`), `Locale.UK` TTS with barge-in,
+  diagnostics/self-heal/docs dialogs, offline auto-retry HUD page, and `agentdeck://` /
+  `jarvis://` deep links.
+- Preserved legacy `DeckBridge` / `DeckNative` JS bridge signatures and added
+  `JarvisNative`; registered the same bridge object under all three names.
+- Built, signed (gitignored PKCS12 keystore), installed via `phone_package_ops`, and
+  launched `com.ironjarvis.deck/.MainActivity`; verified live `/api/status` and
+  `/api/health` polling from `127.0.0.1` plus `/api/chat` history sync.
+- `bin/iron-jarvis` launches `server.py` in a detached session (`start_new_session=True`)
+  and adopts an already-running `/api/version` server so the HUD survives shell exit
+  without duplicate owners.
+- `server.py` / `config/stack.json`: dynamic discovery of live `larpcode serve` and
+  `opencode serve` loopback ports via `/proc` `process_match` when configured ports are
+  closed; `Handler.handle_one_request` now quiet-catches speculative client resets.
+- `scripts/skydive_android.py`: pre-checks `tools/list` and fails cleanly (exit 3) when
+  phone-control tools are unavailable instead of emitting a traceback.
+- Stopped the PRoot copy of `bridge.py` (`:8788`/`:8790`) so it cannot block Termux's
+  real bridge; `doctor.py` = `OK (with 1 warning: OmniRoute unresponsive)`.

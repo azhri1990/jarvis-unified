@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Local JARVIS server defaults to 127.0.0.1:8099; LAN server URLs also use HTTP. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

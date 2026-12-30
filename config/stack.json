@@ -21,11 +21,6 @@
       "health_path": "/api/health",
       "role": "model-gateway"
     },
-    "icode_agentd": {
-      "url": "http://127.0.0.1:33025",
-      "health_path": "/health",
-      "role": "phone-control-plane"
-    },
     "icode_mcp": {
       "url": "http://127.0.0.1:33609",
       "health_path": "/mcp",
@@ -34,11 +29,13 @@
     "larpcode": {
       "url": "http://127.0.0.1:33429",
       "health_path": "/api/info",
+      "process_match": ["larpcode", "serve"],
       "role": "canonical-agent-server"
     },
     "opencode": {
       "url": "http://127.0.0.1:39715",
       "health_path": "/api/info",
+      "process_match": ["opencode", "serve"],
       "role": "opencode-cli-server"
     }
   },

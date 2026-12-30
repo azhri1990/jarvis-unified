@@ -1,0 +1,114 @@
+package com.ironjarvis.deck;
+
+import android.content.Context;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+/** System tab: diagnostics, docs, saved servers, clear actions. */
+public final class SystemPanel {
+    public interface Callback {
+        void onSystemAction(String action);
+    }
+
+    private final Context ctx;
+    private final Callback cb;
+    private final ScrollView scroll;
+    private final TextView versionLine;
+    private final TextView diagText;
+    private final TextView serversText;
+    private final TextView lastHealthText;
+
+    public SystemPanel(Context ctx, Callback cb) {
+        this.ctx = ctx;
+        this.cb = cb;
+
+        scroll = new ScrollView(ctx);
+        scroll.setBackgroundColor(UiKit.col(ctx, R.color.bg_deep));
+        LinearLayout root = UiKit.col(ctx);
+        root.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 12), UiKit.dp(ctx, 14), UiKit.dp(ctx, 24));
+        scroll.addView(root);
+
+        TextView title = UiKit.tv(ctx, "System & Diagnostics", 18f, UiKit.col(ctx, R.color.cyan_soft));
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        root.addView(title, bottomMargin(8));
+
+        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.0.0 · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
+        root.addView(versionLine, bottomMargin(8));
+
+        LinearLayout diagCard = card("Diagnostics");
+        diagText = UiKit.mono(ctx, "No diagnostics yet.", 11.5f, UiKit.col(ctx, R.color.text));
+        diagText.setTextIsSelectable(true);
+        diagCard.addView(diagText);
+        root.addView(diagCard, bottomMargin(8));
+
+        LinearLayout actions = UiKit.row(ctx);
+        addAction(actions, "Refresh", "refresh");
+        addAction(actions, "Self-heal", "selfheal");
+        addAction(actions, "Docs", "docs");
+        root.addView(actions, bottomMargin(8));
+        LinearLayout actions2 = UiKit.row(ctx);
+        addAction(actions2, "Copy start", "copy-start");
+        addAction(actions2, "Open Termux", "open-termux");
+        addAction(actions2, "Settings", "settings");
+        root.addView(actions2, bottomMargin(8));
+
+        LinearLayout srvCard = card("Saved servers");
+        serversText = UiKit.mono(ctx, "[]", 11.5f, UiKit.col(ctx, R.color.text));
+        serversText.setTextIsSelectable(true);
+        srvCard.addView(serversText);
+        root.addView(srvCard, bottomMargin(8));
+
+        LinearLayout lhCard = card("Last health");
+        lastHealthText = UiKit.mono(ctx, "No health check yet.", 11.5f, UiKit.col(ctx, R.color.text));
+        lastHealthText.setTextIsSelectable(true);
+        lhCard.addView(lastHealthText);
+        root.addView(lhCard, bottomMargin(8));
+
+        LinearLayout clear = UiKit.row(ctx);
+        addAction(clear, "Clear web data", "clear-web");
+        addAction(clear, "Clear servers", "clear-servers");
+        root.addView(clear);
+    }
+
+    public View getView() {
+        return scroll;
+    }
+
+    public void update(String diagnosticsJson, String savedServersJson, String lastHealthJson) {
+        diagText.setText(diagnosticsJson == null || diagnosticsJson.length() == 0 ? "No diagnostics yet." : diagnosticsJson);
+        serversText.setText(savedServersJson == null || savedServersJson.length() == 0 ? "[]" : savedServersJson);
+        lastHealthText.setText(lastHealthJson == null || lastHealthJson.length() == 0 ? "No health check yet." : lastHealthJson);
+    }
+
+    private LinearLayout card(String title) {
+        LinearLayout l = UiKit.col(ctx);
+        l.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12));
+        l.setBackground(UiKit.bg(ctx, UiKit.col(ctx, R.color.panel), UiKit.col(ctx, R.color.stroke), 12));
+        TextView t = UiKit.tv(ctx, title, 13f, UiKit.col(ctx, R.color.cyan));
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setPadding(0, 0, 0, UiKit.dp(ctx, 6));
+        l.addView(t);
+        return l;
+    }
+
+    private void addAction(LinearLayout row, String label, String action) {
+        Button b = UiKit.btn(ctx, label, UiKit.col(ctx, R.color.panel_alt), UiKit.col(ctx, R.color.cyan), UiKit.col(ctx, R.color.stroke));
+        b.setMinimumHeight(UiKit.dp(ctx, 34));
+        b.setTextSize(11.5f);
+        b.setOnClickListener(v -> cb.onSystemAction(action));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(UiKit.dp(ctx, 3), 0, UiKit.dp(ctx, 3), 0);
+        row.addView(b, lp);
+    }
+
+    private LinearLayout.LayoutParams bottomMargin(int dp) {
+        return UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp, ctx);
+    }
+}

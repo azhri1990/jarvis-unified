@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import base64
 import concurrent.futures
+import glob
 import json
 import os
 import socket
@@ -168,9 +169,50 @@ def http_probe(url: str, timeout: float = 2.0):
         return False, None, type(e).__name__ + ": " + str(e)[:120], round((time.time() - t0) * 1000, 1)
 
 
+def discover_service_url(svc: dict) -> str | None:
+    """Find an already-running canonical serve process (no duplicate owners).
+
+    Used when a service binds a dynamic loopback port (e.g. iCode-managed
+    larpcode/opencode with `--port 0` or an ephemeral port). Never spawns a
+    process; only reads `/proc/<pid>/cmdline`.
+    """
+    needles = svc.get("process_match") or []
+    if not needles:
+        return None
+    candidates = []
+    for entry in glob.glob("/proc/[0-9]*/cmdline"):
+        try:
+            args = [a for a in Path(entry).read_bytes().decode("utf-8", "replace").split("\x00") if a]
+        except Exception:
+            continue
+        if not args:
+            continue
+        joined = " ".join(args)
+        if not all(n in joined for n in needles):
+            continue
+        host = "127.0.0.1"
+        port = None
+        for i, a in enumerate(args):
+            if a == "--hostname" and i + 1 < len(args) and args[i + 1] in ("127.0.0.1", "localhost"):
+                host = "127.0.0.1"
+            elif a == "--port" and i + 1 < len(args) and args[i + 1].isdigit():
+                port = int(args[i + 1])
+            elif a.startswith("--port=") and a.split("=", 1)[1].isdigit():
+                port = int(a.split("=", 1)[1])
+        if port and 0 < port < 65536 and port not in (20128,):
+            if tcp_probe(f"http://{host}:{port}", timeout=0.3):
+                candidates.append(f"http://{host}:{port}")
+    return sorted(candidates)[0] if candidates else None
+
+
 def probe_one(name: str, svc: dict) -> dict:
     url = svc.get("url", "")
     listening = tcp_probe(url)
+    if not listening and svc.get("process_match"):
+        discovered = discover_service_url(svc)
+        if discovered:
+            url = discovered
+            listening = True
     result = {
         "name": name,
         "url": url,
@@ -710,6 +752,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stdout.write("%s [%s] %s\n" % (self.log_date_time_string(), self.client_address[0], fmt % args))
         sys.stdout.flush()
+
+    def handle_one_request(self):
+        # Speculative/preconnected clients (WebView, Android probes) can reset
+        # before sending a request line; don't dump a traceback for that noise.
+        try:
+            super().handle_one_request()
+        except (ConnectionResetError, BrokenPipeError):
+            self.close_connection = True
 
     def _read_body(self, limit: int | None = None) -> bytes:
         limit = limit or int(CONFIG.get("max_body_bytes", 8 * 1024 * 1024))

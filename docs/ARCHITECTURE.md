@@ -1,9 +1,20 @@
 # Architecture — Iron JARVIS
 
+## Android client (`projects/jarvis-apk`)
+
+`com.ironjarvis.deck` is the canonical rebuilt APK: native Deck/Chat/Voice/System tabs
+plus a lazily-created, persistent WebView HUD tab. Native tabs poll `/api/status` (5 s)
+and `/api/health` (15 s) only while foregrounded; voice capture produces PCM16 WAV for
+local Hex STT (`/api/voice/turn`, `/api/voice/transcribe`) and replies use `Locale.UK`
+TTS. `DeckBridge`, `DeckNative` and `JarvisNative` expose the legacy bridge surface plus
+native controls; `agentdeck://` and `jarvis://` deep links route to recovery actions.
+The older `deck.agent.app` remains installed with its own signature and is not overwritten.
+
 ```
                     ┌──────────────────────────────────────┐
                     │        JARVIS Android Shell          │
-                    │  deck.agent.app · WebView · MicFeed  │
+                    │ com.ironjarvis.deck (native + HUD)   │
+                    │ deck.agent.app (legacy, coexisting)  │
                     └───────────────┬──────────────────────┘
                                     │ http://127.0.0.1:8099
                                     ▼

@@ -75,10 +75,30 @@ class McpClient:
         self.session = hdrs.get("Mcp-Session-Id") or hdrs.get("mcp-session-id")
         self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
+    def available_tools(self) -> set[str]:
+        self._init()
+        _, raw = self._post({"jsonrpc": "2.0", "id": 99999, "method": "tools/list", "params": {}})
+        for line in raw.splitlines():
+            if line.startswith("data: "):
+                raw = line[6:]
+                break
+        try:
+            doc = json.loads(raw)
+            tools = (doc.get("result") or {}).get("tools") or []
+            return {t.get("name", "") for t in tools if isinstance(t, dict)}
+        except Exception:
+            return set()
+
     def call(self, name: str, arguments: dict) -> str:
         if name not in ALLOWED:
             raise ValueError(f"tool not allowed: {name}")
         self._init()
+        tools = self.available_tools()
+        if tools and name not in tools:
+            raise RuntimeError(
+                f"phone-control MCP tool '{name}' is not currently exposed by {self.url} "
+                "(iCode phone control service may be off; only terminal/package tools are active)"
+            )
         _, raw = self._post({
             "jsonrpc": "2.0", "method": "tools/call",
             "params": {"name": name, "arguments": arguments},
@@ -212,4 +232,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as e:
+        print(f"skydive unavailable: {type(e).__name__}: {str(e)[:300]}", file=sys.stderr)
+        sys.exit(3)
