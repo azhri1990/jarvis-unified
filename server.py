@@ -705,6 +705,48 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
         return False, "".join(full).strip(), err
 
 
+MODE_HINTS = {
+    "plan": "Respond with a concise numbered plan and the single first action.",
+    "debug": "State a hypothesis, the evidence needed, the smallest fix, and how to verify it.",
+    "review": "Audit for correctness, safety, and regressions; cite exact files or lines when known.",
+    "analyze": "Give a short structured analysis with facts, risks, and recommended next step.",
+    "tactical": "Evidence-first security posture: finding, proof, exact fix; no banter.",
+}
+
+
+def fast_path_reply(message: str) -> str | None:
+    """Deterministic local intents shared by /api/chat and /api/chat/stream (single owner)."""
+    low_raw = (message or "").strip().lower()
+    if low_raw in ("status", "health", "systems", "system status", "check status"):
+        hp = health_payload()
+        out = ("Systems nominal, sir." if not hp.get("degraded") else "I see degraded paths, sir.")
+        out += f" HUD v{hp.get('version')} · uptime {round(hp.get('uptime_s', 0))}s\n"
+        return out + "\n".join(f"- {k}: {v.get('state')}" for k, v in hp.get("services", {}).items())
+    if low_raw in ("weather", "temperature", "forecast", "weather report"):
+        w = weather_payload()
+        return (f"{w.get('temperature_c')}°C, {w.get('condition')} in {w.get('location')}. "
+                f"Feels like {w.get('feels_like_c')}°C, humidity {w.get('humidity_pct')}%, "
+                f"AQI {w.get('us_aqi', '?')} ({w.get('aqi_label', '?')}) "
+                f"(Open-Meteo)." if w.get("ok") else "Weather feed unavailable at the moment, sir.")
+    if low_raw in ("aqi", "air quality", "haze", "pm2.5"):
+        w = weather_payload()
+        return (f"Air quality in {w.get('location')}: US AQI {w.get('us_aqi', '?')} "
+                f"({w.get('aqi_label', '?')}), PM2.5 {w.get('pm2_5', '?')} µg/m³, "
+                f"PM10 {w.get('pm10', '?')} µg/m³." if w.get("ok") else "Air quality feed unavailable, sir.")
+    if low_raw in ("play music", "music", "spotify"):
+        return "Opening your music app, sir. (Spotify handoff via device deep link — no credentials stored.)"
+    if low_raw in ("time", "what time is it", "current time"):
+        return f"Local time is {time.strftime('%H:%M:%S')}, sir."
+    if low_raw in ("brief", "briefing", "good morning", "good afternoon", "good evening"):
+        hour = time.localtime().tm_hour
+        salute = "Good morning, sir." if hour < 12 else ("Good afternoon, sir." if hour < 18 else "Good evening, sir.")
+        svc = probe_services()
+        issues = [k for k, s in svc.items() if s.get("state") not in ("ok", "auth-required")]
+        return salute + (" All canonical paths operational." if not issues
+                         else f" Attention: {', '.join(issues)} unresponsive.")
+    return None
+
+
 def offline_reply(agent: str, message: str, err: str) -> str:
     svc = probe_services(force=True)
     rows = []
@@ -1984,35 +2026,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
 
                 # Fast-path intents: instant deterministic local replies, no LLM call.
-                low_raw = message.lower().strip()
-                fast_reply = None
-                if low_raw in ("status", "health", "systems", "system status", "check status"):
-                    hp = health_payload()
-                    fast_reply = (f"Systems nominal, sir." if not hp.get("degraded") else "I see degraded paths, sir.")
-                    fast_reply += f" HUD v{hp.get('version')} · uptime {round(hp.get('uptime_s', 0))}s\n"
-                    fast_reply += "\n".join(f"- {k}: {v.get('state')}" for k, v in hp.get("services", {}).items())
-                elif low_raw in ("weather", "temperature", "forecast", "weather report"):
-                    w = weather_payload()
-                    fast_reply = (f"{w.get('temperature_c')}°C, {w.get('condition')} in {w.get('location')}. "
-                                  f"Feels like {w.get('feels_like_c')}°C, humidity {w.get('humidity_pct')}%, "
-                                  f"AQI {w.get('us_aqi', '?')} ({w.get('aqi_label', '?')}) "
-                                  f"(Open-Meteo)." if w.get("ok") else "Weather feed unavailable at the moment, sir.")
-                elif low_raw in ("aqi", "air quality", "haze", "pm2.5"):
-                    w = weather_payload()
-                    fast_reply = (f"Air quality in {w.get('location')}: US AQI {w.get('us_aqi', '?')} "
-                                  f"({w.get('aqi_label', '?')}), PM2.5 {w.get('pm2_5', '?')} µg/m³, "
-                                  f"PM10 {w.get('pm10', '?')} µg/m³." if w.get("ok") else "Air quality feed unavailable, sir.")
-                elif low_raw in ("play music", "music", "spotify"):
-                    fast_reply = "Opening your music app, sir. (Spotify handoff via device deep link — no credentials stored.)"
-                elif low_raw in ("time", "what time is it", "current time"):
-                    fast_reply = f"Local time is {time.strftime('%H:%M:%S')}, sir."
-                elif low_raw in ("brief", "briefing", "good morning", "good afternoon", "good evening"):
-                    hour = time.localtime().tm_hour
-                    salute = "Good morning, sir." if hour < 12 else ("Good afternoon, sir." if hour < 18 else "Good evening, sir.")
-                    svc = probe_services()
-                    issues = [k for k, s in svc.items() if s.get("state") not in ("ok", "auth-required")]
-                    fast_reply = salute + (" All canonical paths operational." if not issues
-                                          else f" Attention: {', '.join(issues)} unresponsive.")
+                fast_reply = fast_path_reply(message)
                 if fast_reply is not None:
                     with CHAT_LOCK:
                         CHAT_HISTORY.append({"role": "user", "content": message, "agent": agent, "at": time.time(), "source": "text"})
@@ -2076,18 +2090,13 @@ class Handler(BaseHTTPRequestHandler):
                 if agent not in CONFIG.get("agents", {}):
                     agent = "jarvis"
                 mode = str(body.get("mode") or "chat").strip().lower()
-                MODE_HINTS = {
-                    "plan": "Respond with a concise numbered plan and the single first action.",
-                    "debug": "State a hypothesis, the evidence needed, the smallest fix, and how to verify it.",
-                    "review": "Audit for correctness, safety, and regressions; cite exact files or lines when known.",
-                    "analyze": "Give a short structured analysis with facts, risks, and recommended next step.",
-                    "tactical": "Evidence-first security posture: finding, proof, exact fix; no banter.",
-                }
-                hint = register_hint(agent, mode)
-                if hint:
-                    message = hint + message
-                if mode in MODE_HINTS and mode != "tactical":
-                    message = f"[{mode.upper()} MODE · {MODE_HINTS[mode]}]\n{message}"
+                fast_reply = fast_path_reply(message) if mode == "chat" else None
+                if fast_reply is None:
+                    hint = register_hint(agent, mode)
+                    if hint:
+                        message = hint + message
+                    if mode in MODE_HINTS and mode != "tactical":
+                        message = f"[{mode.upper()} MODE · {MODE_HINTS[mode]}]\n{message}"
                 if not message:
                     return send_json(self, 400, {"ok": False, "error": "message is required"})
                 run_id = f"{int(time.time() * 1000)}-{os.getpid()}"
@@ -2104,6 +2113,20 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     send_sse(self, "meta", {"run_id": run_id, "agent": agent, "mode": mode})
                     collected = []
+                    if fast_reply is not None:
+                        send_sse(self, "delta", fast_reply)
+                        set_orb_state("idle", "Response ready", source="local-fastpath")
+                        send_sse(self, "done", {"run_id": run_id, "ok": True,
+                                                "source": "local-fastpath", "reply": fast_reply})
+                        with CHAT_LOCK:
+                            CHAT_HISTORY.append({"role": "user", "content": message, "agent": agent,
+                                                 "at": time.time(), "source": "text"})
+                            CHAT_HISTORY.append({"role": "assistant", "content": fast_reply, "agent": agent,
+                                                 "at": time.time(), "source": "local-fastpath"})
+                            del CHAT_HISTORY[:-100]
+                        with RUN_LOCK:
+                            ACTIVE_RUNS.pop(run_id, None)
+                        return
                     def on_delta(chunk: str):
                         collected.append(chunk)
                         try:

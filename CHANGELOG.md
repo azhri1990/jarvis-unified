@@ -505,3 +505,13 @@
   `Download/`; removed stale APK/bundle copies, OmniRoute install staging dirs and duplicate
   `.env` template; `/api/stack/map` now lists `Harness2` and `OmniRoute CLI` as canonical
   owners with no second agent runtime or model gateway.
+- APK v3.8.6 (versionCode 22, 111,308 bytes / 108.7 KiB): CALL hands off to dialer without
+  `READ_PHONE_STATE`; CPU tile falls back to honest `ARCH·cores` when `/proc` load/clock
+  reads are blocked by device policy.
+- Full fault resolution: with explicit user consent, cleared the wedged host-side Termux
+  listener on `:20128` via Shizuku, started canonical OmniRoute `3.8.56` bound to
+  `127.0.0.1` with one data dir (`/root/.omniroute`), and configured credential-free
+  noauth providers (`aihorde`, `cloudflare-playground`, `duckduckgo-web`) — live chat
+  verified through `/v1/chat/completions`. Extracted `fast_path_reply()` + `MODE_HINTS` as
+  single owners shared by `/api/chat` and `/api/chat/stream`, so local intents are instant
+  on both endpoints. `doctor.py`: `Result: OK` (zero warnings).
