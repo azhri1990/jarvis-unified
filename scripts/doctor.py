@@ -198,7 +198,8 @@ def main() -> int:
         ok &= check(False, "Hex CLI present", f"missing or not executable: {hex_bin}")
     model_file = Path(stt.get("model_file", ""))
     if model_file.is_file():
-        ok &= check(True, "Hex STT model installed", f"{model_file.name} ({model_file.stat().st_size // (1024 * 1024)} MB)")
+        ok &= check(True, "Hex STT model installed",
+                    f"{model_file.name} ({model_file.stat().st_size:,} bytes / {model_file.stat().st_size / (1024 * 1024):.1f} MiB)")
     else:
         ok &= check(False, "Hex STT model installed", f"missing: {model_file}")
     if hex_ok and model_file.is_file():
