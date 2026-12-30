@@ -91,6 +91,10 @@ public class MainActivity extends Activity implements
     private ChatPanel chatPanel;
     private VoicePanel voicePanel;
     private SystemPanel systemPanel;
+    private DeviceReport deviceReport;
+    private TextView beacon;
+    private LinearLayout dock;
+    private boolean focusMode = false;
     private HudWebView hud;
     private TtsEngine tts;
     private VoiceRecorder recorder;
@@ -125,6 +129,7 @@ public class MainActivity extends Activity implements
         } catch (Exception ignored) {
         }
         fsm = new JarvisFsm(this);
+        deviceReport = new DeviceReport(this);
         recorder = new VoiceRecorder();
         tts = new TtsEngine(this, this);
 
@@ -166,10 +171,12 @@ public class MainActivity extends Activity implements
         }
         root.addView(nav);
         setContentView(root);
+        buildFocusOverlay();
 
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v1.2.0 · MCU core online");
+        setFocusMode(prefs.focusMode(), false);
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v1.3.0 · MCU core online");
         handleIntent(getIntent());
         refreshHealth();
     }
@@ -294,6 +301,7 @@ public class MainActivity extends Activity implements
             case TAB_DECK:
                 deckPanel = new DeckPanel(this, this);
                 deckPanel.getOrb().setTheme(prefs.theme());
+                deckPanel.getOrb().setFrozen(focusMode);
                 v = deckPanel.getView();
                 break;
             case TAB_CHAT:
@@ -303,6 +311,7 @@ public class MainActivity extends Activity implements
             case TAB_VOICE:
                 voicePanel = new VoicePanel(this, this);
                 voicePanel.getOrb().setTheme(prefs.theme());
+                voicePanel.getOrb().setFrozen(focusMode);
                 v = voicePanel.getView();
                 break;
             case TAB_HUD:
@@ -346,6 +355,98 @@ public class MainActivity extends Activity implements
         return hud;
     }
 
+    // ---- In-app Focus / Command Dock (zero system overlay) ----
+
+    private void buildFocusOverlay() {
+        beacon = UiKit.tv(this, "◀ JARVIS", 11f, UiKit.col(this, R.color.cyan_soft));
+        beacon.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        beacon.setGravity(Gravity.CENTER);
+        beacon.setBackgroundColor(android.graphics.Color.rgb(6, 24, 38));
+        beacon.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 12), UiKit.dp(this, 4), UiKit.dp(this, 12));
+        beacon.setAlpha(0.82f);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(UiKit.dp(this, 34), UiKit.dp(this, 110));
+        blp.gravity = Gravity.END | Gravity.TOP;
+        blp.topMargin = UiKit.dp(this, 56);
+        beacon.setLayoutParams(blp);
+        beacon.setOnClickListener(v -> {
+            if (dock.getVisibility() == View.VISIBLE) dock.setVisibility(View.GONE);
+            else dock.setVisibility(View.VISIBLE);
+            vibrate(15);
+        });
+        contentPane.addView(beacon, blp);
+
+        dock = UiKit.col(this);
+        dock.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 8), UiKit.dp(this, 8), UiKit.dp(this, 8));
+        dock.setBackground(UiKit.bg(this, android.graphics.Color.rgb(8, 21, 34),
+            UiKit.col(this, R.color.mcu_edge), 10));
+        String[][] actions = {
+            {"Speak", "focus-speak"}, {"Self-heal", "focus-heal"},
+            {"Reconnect", "focus-reconnect"}, {"Metrics", "focus-metrics"},
+            {"Exit focus", "focus-exit"}
+        };
+        for (String[] a : actions) {
+            Button b = UiKit.btn(this, a[0], UiKit.col(this, R.color.mcu_panel),
+                UiKit.col(this, R.color.cyan_soft), UiKit.col(this, R.color.mcu_edge));
+            b.setMinimumHeight(UiKit.dp(this, 38));
+            b.setTextSize(12f);
+            final String act = a[1];
+            b.setOnClickListener(v -> {
+                dock.setVisibility(View.GONE);
+                onFocusAction(act);
+            });
+            dock.addView(b, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                0, 0, 0, 4, this));
+        }
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(UiKit.dp(this, 122),
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+        dlp.rightMargin = UiKit.dp(this, 4);
+        dock.setLayoutParams(dlp);
+        dock.setVisibility(View.GONE);
+        contentPane.addView(dock, dlp);
+    }
+
+    private void onFocusAction(String action) {
+        switch (action) {
+            case "focus-speak":
+                setFocusMode(false, false);
+                selectTab(TAB_VOICE);
+                toggleMic();
+                break;
+            case "focus-heal": runSelfHeal(); break;
+            case "focus-reconnect": refreshHealth(); refreshStatus(); break;
+            case "focus-metrics": showTextDialog("Device metrics", deviceReport.toJson(
+                appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
+                orbFps(), true, tts.isReady())); break;
+            case "focus-exit": setFocusMode(false, true); break;
+            default: break;
+        }
+    }
+
+    private float orbFps() {
+        float a = deckPanel != null ? deckPanel.getOrb().getFps() : 0f;
+        float b = voicePanel != null ? voicePanel.getOrb().getFps() : 0f;
+        return Math.max(a, b);
+    }
+
+    private void setFocusMode(boolean on, boolean toast) {
+        focusMode = on;
+        prefs.setFocusMode(on);
+        prefs.setKeepAwake(on);
+        applyKeepAwake(on);
+        if (beacon != null) beacon.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (dock != null) dock.setVisibility(View.GONE);
+        if (deckPanel != null) deckPanel.getOrb().setFrozen(on);
+        if (voicePanel != null) voicePanel.getOrb().setFrozen(on);
+        tts.stop();
+        startPolling();
+        fsm.dispatch(on ? JarvisFsm.Event.TTS_DONE
+                : (fsm.isOnline() ? JarvisFsm.Event.SERVER_ONLINE : JarvisFsm.Event.SERVER_OFFLINE),
+            on ? "Focus mode · minimal polling · 0% orb animation" : "Focus mode off");
+        if (toast) UiKit.toast(this, on ? "Focus mode ON · tap Edge Beacon for Command Dock"
+                                       : "Focus mode OFF");
+    }
+
     // ---- MCU polling, watchdog & state ----
 
     private void startPolling() {
@@ -355,9 +456,15 @@ public class MainActivity extends Activity implements
             t.setDaemon(true);
             return t;
         });
-        poller.scheduleWithFixedDelay(this::refreshStatus, 0, 5, TimeUnit.SECONDS);
-        poller.scheduleWithFixedDelay(this::refreshHealth, 3, 15, TimeUnit.SECONDS);
-        poller.scheduleWithFixedDelay(() -> fsm.checkWatchdog(), 1, 2, TimeUnit.SECONDS);
+        if (focusMode) {
+            poller.scheduleWithFixedDelay(() -> deviceReport.sampleCpu(), 0, 2, TimeUnit.SECONDS);
+            poller.scheduleWithFixedDelay(this::refreshHealth, 3, 60, TimeUnit.SECONDS);
+        } else {
+            poller.scheduleWithFixedDelay(() -> deviceReport.sampleCpu(), 0, 2, TimeUnit.SECONDS);
+            poller.scheduleWithFixedDelay(this::refreshStatus, 0, 5, TimeUnit.SECONDS);
+            poller.scheduleWithFixedDelay(this::refreshHealth, 3, 15, TimeUnit.SECONDS);
+            poller.scheduleWithFixedDelay(() -> fsm.checkWatchdog(), 1, 2, TimeUnit.SECONDS);
+        }
     }
 
     private void stopPolling() {
@@ -460,7 +567,8 @@ public class MainActivity extends Activity implements
                 + "\nmic=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? "granted" : "denied")
                 + "\nversion=" + appVersion();
         String mcu = fsm.telemetry().toJson(appVersion()) + "\n-- trace --\n" + s.trace;
-        systemPanel.update(diag, prefs.savedServersJson(), prefs.lastHealthJson(), mcu, prefs.theme());
+        systemPanel.update(diag, prefs.savedServersJson(), prefs.lastHealthJson(), mcu,
+            prefs.theme(), deviceReport.summary(orbFps()), focusMode);
     }
 
     @Override
@@ -532,6 +640,13 @@ public class MainActivity extends Activity implements
             case "theme": prefs.setTheme("mk7".equals(prefs.theme()) ? "mklv" : "mk7"); applyMcuTheme(); break;
             case "memory": showMemoryDialog(); break;
             case "skills": showSkillForgeDialog(); break;
+            case "focus": setFocusMode(!focusMode, true); break;
+            case "device-report": showTextDialog("Device report", deviceReport.toJson(
+                appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
+                orbFps(), true, tts.isReady())); break;
+            case "copy-report": copyText("Device report", deviceReport.toJson(
+                appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
+                orbFps(), true, tts.isReady()), true); break;
             case "fix": fixConnection(); break;
             case "docs": showDocsDialog(); break;
             case "copy-start": copyText("Start command", START_CMD, true); break;
@@ -933,6 +1048,15 @@ public class MainActivity extends Activity implements
                 case "skills":
                 case "skill-forge":
                     showSkillForgeDialog();
+                    break;
+                case "focus":
+                    setFocusMode(!focusMode, true);
+                    break;
+                case "report":
+                case "device-report":
+                    showTextDialog("Device report", deviceReport.toJson(
+                        appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
+                        orbFps(), true, tts.isReady()));
                     break;
                 case "speak":
                     tts.speak(uri.getQueryParameter("text"), 1.0f);
@@ -1353,6 +1477,9 @@ public class MainActivity extends Activity implements
             o.put("mcu_transitions", s.transitions);
             o.put("orb_state", s.mode());
             o.put("orb_detail", s.detail);
+            o.put("focus_mode", focusMode);
+            o.put("display_hz", Math.round(deviceReport.getRefreshHz()));
+            o.put("orb_fps", Math.round(orbFps()));
             o.put("tts", tts.getVoiceSummary());
             o.put("last_status", prefs.lastStatusLine());
             o.put("last_error", prefs.lastError());
@@ -1373,9 +1500,11 @@ public class MainActivity extends Activity implements
                 + "Deep links: agentdeck://set-server, agentdeck://fix-connection, "
                 + "agentdeck://local-diagnostics, agentdeck://quick-actions, agentdeck://recheck-health,\n"
                 + "mcu://state, mcu://diag, mcu://reset, mcu://theme, mcu://memory, mcu://skills,\n"
+                + "mcu://focus, mcu://report\n"
                 + "jarvis://tab/chat, jarvis://speak?text=hello\n\n"
                 + "Persistent memory: say 'remember …' or 'recall', or use System › Memory.\n"
                 + "Skill Forge: reusable prompt templates (no code execution) in System › Skill forge.\n"
+                + "Focus mode: in-app Edge Beacon + Command Dock, 0% orb animation, 60s polling, no system overlay.\n"
                 + "Guardrails: secrets and clipboard contents are never read or stored; memory rejects tokens/keys.\n"
                 + "Legacy JS bridges: DeckBridge, DeckNative, JarvisNative.\n"
                 + "Mic audio is sent to /api/voice/turn (or /api/voice/transcribe for dictation) and never retained.";
@@ -1457,6 +1586,11 @@ public class MainActivity extends Activity implements
     @Override public String bridgeDiagnostics() { return buildDiagnosticsJson(); }
     @Override public boolean bridgeIsOnline() { return fsm.isOnline(); }
     @Override public String bridgeGetMcuTelemetry() { return fsm.telemetry().toJson(appVersion()); }
+    @Override public String bridgeGetDeviceReport() { return deviceReport.toJson(
+        appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
+        orbFps(), true, tts.isReady()); }
+    @Override public void bridgeSetFocusMode(boolean on) { ui.post(() -> setFocusMode(on, false)); }
+    @Override public boolean bridgeIsFocusMode() { return focusMode; }
     @Override public void bridgeResetMcu() { ui.post(() -> { fsm.reset(); UiKit.toast(this, "MCU core reset"); }); }
     @Override public void bridgeSetMcuTheme(String theme) { ui.post(() -> { prefs.setTheme(theme); applyMcuTheme(); }); }
     @Override public void bridgeShowMemory() { ui.post(this::showMemoryDialog); }

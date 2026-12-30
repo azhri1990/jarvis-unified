@@ -7,9 +7,9 @@ key, so both apps can coexist during migration.
 
 - **Label:** JARVIS Deck
 - **Package:** `com.ironjarvis.deck`
-- **Version:** 1.2.0 (versionCode 3)
+- **Version:** 1.3.0 (versionCode 4)
 - **Min / target SDK:** 26 / 34
-- **Size:** ~93 KB
+- **Size:** ~97 KB
 - **Dependencies:** pure Android framework Java (no AndroidX, no Gradle, no native `.so`)
 
 ## MCU core + Mark VII / Mark LV cinematic HUD (v1.1.0)
@@ -49,6 +49,23 @@ own stdlib server + native APK without copying code or assets:
   JWT, `mcp_token`, private keys, API key assignments) with HTTP 400. The APK never
   reads the clipboard autonomously and never logs notification bodies or media names.
 - **Bridges:** `showMemory`, `showSkillForge`, `remember`, `recall`, `forgeSkill`, `runSkill`.
+
+## Focus / Command Dock & honest telemetry (v1.3.0)
+
+UX and diagnostic ideas credited to the GameZ guide (`HM-dev3/GameZ`, MIT) and
+Buildonaut's Brahma Evo video — clean-room, no code/assets copied:
+
+- `DeviceReport.java`: display Hz, measured orb FPS, CPU % from `/proc/stat` deltas, RAM,
+  battery %, temperature, heap, and per-feature `Guaranteed / Supported / Blocked` verdicts.
+  System → Device report / Copy report, `mcu://report`, `getDeviceReport()`.
+- **Focus mode** (System → Focus mode, `mcu://focus`): in-app Edge Beacon opens a compact
+  Command Dock (Speak, Self-heal, Reconnect, Metrics, Exit), orb animation stops (0% GPU/CPU),
+  polling backs off to 60 s, `keepScreenOn` on. Zero `SYSTEM_ALERT_WINDOW`, zero frame
+  synthesis, zero game patching, zero Wireless Debugging/Shizuku, zero force-stop of other apps.
+- **Reviewable Evo:** `POST /api/skills/evolve` proposes a prompt-template revision
+  (`review: true`) and applies only with `confirm: true`, keeping bounded revision history.
+  Rejects code/shell instructions and credential-shaped values; `GET /api/policy` publishes
+  the explicit safety policy (`code_execution: false`, `camera_access: false`, etc.).
 
 ## Build
 

@@ -24,6 +24,7 @@ public final class Prefs {
     private static final String KEY_CONN_HIST = "conn_history";
     private static final String KEY_KEEP_AWAKE = "keep_awake";
     private static final String KEY_THEME = "mcu_theme";
+    private static final String KEY_FOCUS = "focus_mode";
 
     public static final String DEFAULT_URL = "http://127.0.0.1:8099/";
     public static final String[] PRESET_URLS = {
@@ -93,6 +94,14 @@ public final class Prefs {
 
     public void setTheme(String theme) {
         sp.edit().putString(KEY_THEME, "mklv".equals(theme) ? "mklv" : "mk7").apply();
+    }
+
+    public boolean focusMode() {
+        return sp.getBoolean(KEY_FOCUS, false);
+    }
+
+    public void setFocusMode(boolean v) {
+        sp.edit().putBoolean(KEY_FOCUS, v).apply();
     }
 
     public String lastHealthJson() {

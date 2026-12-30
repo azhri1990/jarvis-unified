@@ -324,6 +324,8 @@ def health_payload(force: bool = False) -> dict:
             "selfheal": "/api/selfheal/status",
             "memory": "/api/memory",
             "skills": "/api/skills",
+            "policy": "/api/policy",
+            "briefing": "/api/briefing",
         },
     }
 
@@ -607,8 +609,10 @@ def offline_reply(agent: str, message: str, err: str) -> str:
     for name, s in svc.items():
         rows.append(f"- {name}: {s.get('state')}")
     who = "JARVIS" if agent == "jarvis" else "ULTRON"
+    quip = ("I'm afraid the model gateway is indisposed at the moment, sir."
+            if who == "JARVIS" else "Gateway unresponsive. Recalculating autonomy options.")
     return (
-        f"{who} local HUD is online, but the model gateway did not answer ({err}).\n"
+        f"{quip}\n{who} local HUD is online, but the model gateway did not answer ({err}).\n"
         "Your message was received and not lost:\n"
         f"> {message[:400]}\n\n"
         "Stack status:\n" + "\n".join(rows) + "\n\n"
@@ -716,24 +720,48 @@ def sensitive_content(text: str) -> bool:
     return bool(SENSITIVE_RE.search(text or ""))
 
 
-def memory_add(key: str, value: str) -> tuple[bool, dict, str | None]:
+MEMORY_TIERS = ("short", "working", "long", "semantic")
+MEMORY_CATEGORIES = ("note", "fact", "preference", "routine", "security")
+
+
+def infer_memory_category(value: str) -> str:
+    low = value.lower()
+    if re.search(r"\b(prefer|favorite|favourite|like|love|always use)\b", low):
+        return "preference"
+    if re.search(r"\b(every |daily |each morning|each evening|routine|at \d{1,2}(:\d{2})? ?(am|pm))\b", low):
+        return "routine"
+    if re.search(r"\b(allergic|birthday|address|important|never|remember that)\b", low):
+        return "fact"
+    return "note"
+
+
+def memory_add(key: str, value: str, tier: str = "working",
+               pin: bool = False, category: str = "") -> tuple[bool, dict, str | None]:
     k = str(key or "").strip()[:64]
     v = str(value or "").strip()[:4096]
+    t = str(tier or "working").strip().lower()
+    c = str(category or infer_memory_category(v)).strip().lower()
     if not re.fullmatch(r"[A-Za-z0-9 _./:-]+", k):
         return False, {}, "invalid memory key"
     if not v:
         return False, {}, "memory value is required"
+    if t not in MEMORY_TIERS:
+        return False, {}, "invalid memory tier"
+    if c not in MEMORY_CATEGORIES:
+        return False, {}, "invalid memory category"
     if sensitive_content(k) or sensitive_content(v):
         return False, {}, "refused: sensitive-looking content (key, token, or credential)"
+    pinned = bool(pin) or t in ("long", "semantic")
     with STORE_LOCK:
         entries = _load_store(MEMORY_FILE, "entries")[:200]
         now = now_iso()
         for e in entries:
             if e.get("key") == k:
-                e.update({"value": v, "at": now})
+                e.update({"value": v, "at": now, "tier": t, "pinned": pinned, "category": c})
                 _save_store(MEMORY_FILE, "entries", entries)
                 return True, e, None
-        entry = {"key": k, "value": v, "at": now, "uses": 0}
+        entry = {"key": k, "value": v, "at": now, "tier": t,
+                 "pinned": pinned, "category": c, "uses": 0}
         entries.append(entry)
         _save_store(MEMORY_FILE, "entries", entries[-200:])
         return True, entry, None
@@ -780,6 +808,62 @@ def skills_remove(name: str) -> bool:
             return False
         _save_store(SKILLS_FILE, "skills", kept)
         return True
+
+
+SAFETY_POLICY = {
+    "model": "Brahma Evo-inspired, clean-room",
+    "code_execution": False,
+    "self_modification": "prompt-template revisions only; explicit confirm required; no project code edits",
+    "camera_access": False,
+    "clipboard_read": False,
+    "system_overlay": False,
+    "wireless_debugging_activation": False,
+    "background_app_force_stop": False,
+    "secret_guardrail": True,
+    "audio_retention": False,
+    "human_in_the_loop": True,
+    "note": "Skills are bounded prompt templates. Evolution proposes a reviewable revision; "
+            "nothing is applied without confirm=true, and credential-shaped values are refused.",
+}
+
+
+def skills_evolve(name: str, instruction: str, confirm: bool = False) -> tuple[int, dict]:
+    """Propose or apply a reviewable prompt-template revision (no code generation/execution)."""
+    n = str(name or "").strip()[:48]
+    ins = str(instruction or "").strip()[:1000]
+    if not n or not ins:
+        return 400, {"ok": False, "error": "name and instruction are required"}
+    if sensitive_content(n) or sensitive_content(ins):
+        return 400, {"ok": False, "error": "refused: sensitive-looking content"}
+    if re.search(r"(?i)\b(eval|exec|os\.system|subprocess|shell|rm -rf|sudo|chmod 777)\b", ins):
+        return 400, {"ok": False, "error": "refused: instruction requests code or shell execution"}
+    with STORE_LOCK:
+        entries = _load_store(SKILLS_FILE, "skills")
+    skill = next((s for s in entries if str(s.get("name", "")).lower() == n.lower()), None)
+    if skill is None:
+        return 404, {"ok": False, "error": "unknown skill"}
+    current = str(skill.get("prompt", ""))
+    proposal = (current + "\n" + ins).strip()[:2000]
+    if sensitive_content(proposal):
+        return 400, {"ok": False, "error": "refused: resulting prompt contains sensitive-looking content"}
+    if not confirm:
+        return 200, {"ok": True, "review": True, "skill": n, "current_prompt": current,
+                     "proposed_prompt": proposal, "applied": False,
+                     "hint": "call again with confirm=true to apply this reviewable revision"}
+    with STORE_LOCK:
+        entries = _load_store(SKILLS_FILE, "skills")
+        for s in entries:
+            if str(s.get("name", "")).lower() == n.lower():
+                revs = s.get("revisions") or []
+                revs.append({"at": now_iso(), "from": current, "to": proposal, "instruction": ins})
+                s["prompt"] = proposal
+                s["revisions"] = revs[-10:]
+                s["evolved_at"] = now_iso()
+                skill = s
+                break
+        _save_store(SKILLS_FILE, "skills", entries)
+    return 200, {"ok": True, "review": False, "skill": n, "applied": True,
+                 "prompt": proposal, "revisions": len(skill.get("revisions") or [])}
 
 
 def send_json(handler: BaseHTTPRequestHandler, code: int, payload) -> None:
@@ -1005,6 +1089,32 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/state":
                 send_json(self, 200, {"ok": True, "orb": orb_payload()})
                 return
+            if path == "/api/briefing":
+                hour = time.localtime().tm_hour
+                salute = "Good morning, sir." if hour < 12 else ("Good afternoon, sir." if hour < 18 else "Good evening, sir.")
+                svc = probe_services()
+                issues = [k for k, s in svc.items() if s.get("state") not in ("ok", "auth-required")]
+                stt = stt_payload()
+                with STORE_LOCK:
+                    entries = _load_store(MEMORY_FILE, "entries")
+                pinned = sorted([e for e in entries if e.get("pinned")],
+                    key=lambda e: int(e.get("uses", 0)), reverse=True)[:5]
+                suggestions = []
+                if "omniroute" in issues:
+                    suggestions.append("OmniRoute is unresponsive — run `omniroute restart --port 20128` on the host.")
+                if stt.get("state") != "ok":
+                    suggestions.append("Local Hex STT is not ready — check binary and Parakeet model.")
+                if not suggestions:
+                    suggestions.append("All critical paths nominal. Awaiting your instruction, sir.")
+                send_json(self, 200, {
+                    "ok": True, "time": now_iso(), "salutation": salute,
+                    "context": {"time_hour": hour, "orb": orb_payload(), "voice": voice_payload()},
+                    "services": svc, "issues": issues,
+                    "pinned_memories": pinned,
+                    "suggestions": suggestions,
+                    "tone": "calm, precise, composed British register — honest diagnostics only",
+                })
+                return
             if path == "/api/orbs":
                 send_json(self, 200, {"ok": True, "orb_map": ORB_MAP, "orb_variants": ORB_VARIANTS})
                 return
@@ -1021,13 +1131,23 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/memory":
                 with STORE_LOCK:
                     entries = _load_store(MEMORY_FILE, "entries")
-                send_json(self, 200, {"ok": True, "entries": entries, "count": len(entries)})
+                tier = (qs.get("tier") or [""])[0].strip().lower()
+                if tier:
+                    entries = [e for e in entries if e.get("tier", "working") == tier]
+                if (qs.get("pinned") or [""])[0] in ("1", "true", "yes"):
+                    entries = [e for e in entries if e.get("pinned")]
+                ranked = sorted(entries, key=lambda e: (bool(e.get("pinned")), int(e.get("uses", 0))), reverse=True)
+                counts = {t: sum(1 for e in entries if e.get("tier", "working") == t) for t in MEMORY_TIERS}
+                send_json(self, 200, {"ok": True, "entries": ranked, "count": len(ranked), "tiers": counts})
                 return
             if path == "/api/skills":
                 with STORE_LOCK:
                     skills = _load_store(SKILLS_FILE, "skills")
                 send_json(self, 200, {"ok": True, "skills": skills, "count": len(skills),
                                       "mode": "prompt templates (no code execution)"})
+                return
+            if path == "/api/policy":
+                send_json(self, 200, {"ok": True, **SAFETY_POLICY})
                 return
             if path == "/api/chat":
                 with CHAT_LOCK:
@@ -1250,7 +1370,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not remember_text and message.lower().startswith("remember "):
                     remember_text = message[len("remember "):].strip()
                 if remember_text:
-                    ok_m, entry_m, err_m = memory_add(remember_text[:48], remember_text)
+                    ok_m, entry_m, err_m = memory_add(remember_text[:48], remember_text,
+                                                      tier="long", pin=True)
                     if not ok_m:
                         send_json(self, 400, {"ok": False, "error": err_m})
                         return
@@ -1266,8 +1387,12 @@ class Handler(BaseHTTPRequestHandler):
                 if low_msg in ("recall", "what do you remember", "list memories") or low_msg.startswith("recall "):
                     with STORE_LOCK:
                         entries_m = _load_store(MEMORY_FILE, "entries")
+                    entries_m = sorted(entries_m,
+                        key=lambda e: (bool(e.get("pinned")), int(e.get("uses", 0))), reverse=True)
                     if entries_m:
-                        lines = [f"- {e.get('key', '')}: {str(e.get('value', ''))[:220]}" for e in entries_m[:10]]
+                        lines = [f"- [{e.get('tier', 'working')}/{e.get('category', 'note')}] "
+                                 f"{e.get('key', '')}: {str(e.get('value', ''))[:220]}"
+                                 for e in entries_m[:10]]
                         reply_m = f"Memory bank, sir ({len(entries_m)} entries):\n" + "\n".join(lines)
                     else:
                         reply_m = "No stored memories yet, sir. Say 'remember …' to note something."
@@ -1337,9 +1462,32 @@ class Handler(BaseHTTPRequestHandler):
                 send_json(self, 200, resp)
                 return
 
+            if path == "/api/memory/use":
+                body = self._json_body()
+                key = str(body.get("key", "")).strip()
+                with STORE_LOCK:
+                    entries = _load_store(MEMORY_FILE, "entries")
+                found = False
+                for e in entries:
+                    if e.get("key") == key:
+                        e["uses"] = int(e.get("uses", 0)) + 1
+                        e["last_used_at"] = now_iso()
+                        found = True
+                        break
+                if found:
+                    with STORE_LOCK:
+                        _save_store(MEMORY_FILE, "entries", entries)
+                send_json(self, 200 if found else 404, {"ok": found})
+                return
+
             if path == "/api/memory":
                 body = self._json_body()
-                ok, entry, err = memory_add(str(body.get("key", "")), str(body.get("value", "")))
+                ok, entry, err = memory_add(
+                    str(body.get("key", "")), str(body.get("value", "")),
+                    tier=str(body.get("tier", "working")),
+                    pin=bool(body.get("pin", False)),
+                    category=str(body.get("category", "")),
+                )
                 if not ok:
                     send_json(self, 400, {"ok": False, "error": err})
                     return
@@ -1353,6 +1501,16 @@ class Handler(BaseHTTPRequestHandler):
                     send_json(self, 400, {"ok": False, "error": err})
                     return
                 send_json(self, 200, {"ok": True, "skill": skill})
+                return
+
+            if path == "/api/skills/evolve":
+                body = self._json_body()
+                code, resp = skills_evolve(
+                    str(body.get("name", "")),
+                    str(body.get("instruction", "")),
+                    bool(body.get("confirm", False)),
+                )
+                send_json(self, code, resp)
                 return
 
             if path == "/api/skills/run":

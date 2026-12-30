@@ -27,6 +27,9 @@ public final class JarvisBridge {
         String bridgeSavedServers();
         String bridgeDiagnostics();
         String bridgeGetMcuTelemetry();
+        String bridgeGetDeviceReport();
+        void bridgeSetFocusMode(boolean on);
+        boolean bridgeIsFocusMode();
         void bridgeResetMcu();
         void bridgeSetMcuTheme(String theme);
         void bridgeShowMemory();
@@ -161,6 +164,21 @@ public final class JarvisBridge {
     @JavascriptInterface
     public void setMcuTheme(String theme) {
         try { host.bridgeSetMcuTheme(safeStr(theme, "mk7")); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String getDeviceReport() {
+        return safeStr(host.bridgeGetDeviceReport(), "{}");
+    }
+
+    @JavascriptInterface
+    public void setFocusMode(boolean on) {
+        try { host.bridgeSetFocusMode(on); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public boolean isFocusMode() {
+        try { return host.bridgeIsFocusMode(); } catch (Exception e) { return false; }
     }
 
     @JavascriptInterface

@@ -283,3 +283,31 @@
   `showMemory`, `showSkillForge`, `remember`, `recall`, `forgeSkill`, `runSkill`.
 - Built, signed, installed, launched and verified live polling; `doctor.py` =
   `OK (with 1 warning: OmniRoute unresponsive)`.
+
+### Focus / Command Dock, honest telemetry & reviewable Evo (v1.3.0, 2026-12-30)
+
+- Inspired by the GameZ guide (honest compatibility verdicts, Edge Beacon, Command Dock,
+  device report) and Buildonaut's Brahma Evo ("This AI Can Edit Its Own Code and Evolve"):
+  re-implemented only the safe, clean-room ideas — no frame generation, no system overlay,
+  no Wireless Debugging/Shizuku activation, no force-stop of other apps, no self-modifying code.
+- APK v1.3.0 (versionCode 4, ~97 KB, built and `apksigner verify` clean; install confirmation
+  was declined by the user so v1.2.0 remains active until approved):
+  - `DeviceReport.java`: honest display Hz, measured orb FPS, CPU % from `/proc/stat` deltas,
+    RAM, battery %, temperature, heap, and per-feature `Guaranteed/Supported/Blocked` verdicts.
+  - In-app Focus mode: Edge Beacon + Command Dock (Speak, Self-heal, Reconnect, Metrics, Exit),
+    0% orb animation, 60 s polling, `keepScreenOn`; zero `SYSTEM_ALERT_WINDOW`.
+  - `mcu://focus`, `mcu://report`, `getDeviceReport()`, `setFocusMode()`, `isFocusMode()`.
+- `server.py`: `GET /api/policy` publishes explicit safety policy; `POST /api/skills/evolve`
+  proposes a reviewable prompt-template revision (`review: true`) and only applies on
+  `confirm: true` with a bounded revision history; rejects code/shell instructions and
+  credential-shaped values. `doctor.py` verifies the policy endpoint.
+
+### Tiered memory, deterministic briefing & JARVIS register (2026-12-30)
+
+- memory now supports tiers (`short`, `working`, `long`, `semantic`), pinned facts,
+  inferred categories (`note`, `fact`, `preference`, `routine`, `security`) and use-count
+  ranking (`POST /api/memory/use`); explicit `remember …` stores pinned long-term facts.
+- `GET /api/briefing`: deterministic time/device/stack context, pinned memories, and
+  honest proactive suggestions (e.g. OmniRoute recovery command) with zero LLM calls.
+- Added a composed British dry-wit opening to gateway-offline replies while preserving
+  exact diagnostics; `doctor.py` verifies the briefing endpoint.

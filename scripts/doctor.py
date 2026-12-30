@@ -114,6 +114,20 @@ def main() -> int:
         ok &= check(guarded, "memory secret guardrail", "rejects token/credential-shaped values")
     except Exception as e:
         ok &= check(False, "memory secret guardrail", str(e))
+    try:
+        pol = json.loads(urllib.request.urlopen(base + "/api/policy", timeout=3).read())
+        safe = (pol.get("code_execution") is False and pol.get("clipboard_read") is False
+                and pol.get("camera_access") is False and pol.get("secret_guardrail") is True)
+        ok &= check(safe, "safety policy endpoint", "no code execution, no camera/clipboard, guardrails on")
+    except Exception as e:
+        ok &= check(False, "safety policy endpoint", str(e))
+    try:
+        brief = json.loads(urllib.request.urlopen(base + "/api/briefing", timeout=4).read())
+        tiers = brief.get("context", {}).get("orb", {}).get("state")
+        ok &= check(brief.get("ok") is True and isinstance(brief.get("suggestions"), list),
+                    "deterministic briefing endpoint", f"orb={tiers}, {len(brief.get('suggestions', []))} suggestions")
+    except Exception as e:
+        ok &= check(False, "deterministic briefing endpoint", str(e))
 
     # Local STT (Hex) ------------------------------------------------------
     stt = cfg.get("stt", {})

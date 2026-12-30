@@ -29,20 +29,21 @@ iron-jarvis stop
 
 ### Android APK — JARVIS Deck
 
-`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v1.2.0, ~93 KB, pure
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v1.3.0, ~97 KB, pure
 framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
 provides an MCU-style deterministic FSM core (`JarvisFsm`) with watchdog + telemetry, a
 cinematic Mark VII / Mark LV arc-reactor HUD (`McuHudView`) with audio-reactive spectrum
-and live theming, persistent memory (`remember`/`recall`, `/api/memory`), a deterministic
-prompt-template Skill Forge (`/api/skills`) with secret guardrails, native
-Deck/Chat/Voice/System tabs, a persistent non-reloading WebView HUD tab with Thinking Orbs,
-local Hex WAV voice turns, `Locale.UK` TTS with self-echo guard, `agentdeck://` /
-`jarvis://` / `mcu://` deep links, and legacy-compatible `DeckBridge` / `DeckNative` JS
-interfaces.
+and live theming, honest device telemetry (`DeviceReport`) and an in-app Focus / Edge Beacon
+Command Dock, persistent memory (`remember`/`recall`, `/api/memory`), a deterministic
+prompt-template Skill Forge with reviewable evolution (`/api/skills`, `/api/skills/evolve`)
+and an explicit safety policy (`/api/policy`), native Deck/Chat/Voice/System tabs, a
+persistent non-reloading WebView HUD tab with Thinking Orbs, local Hex WAV voice turns,
+`Locale.UK` TTS with self-echo guard, `agentdeck://` / `jarvis://` / `mcu://` deep links,
+and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-1.2.0.apk
+# signed APK: dist/JarvisDeck-1.3.0.apk
 ```
 
 Open the HUD at `http://127.0.0.1:8099/` (or install the JARVIS APK and point it at the

@@ -23,7 +23,9 @@ public final class SystemPanel {
     private final TextView versionLine;
     private final TextView diagText;
     private final TextView mcuText;
+    private final TextView metricsText;
     private final Button themeButton;
+    private final Button focusButton;
     private final TextView serversText;
     private final TextView lastHealthText;
 
@@ -41,7 +43,7 @@ public final class SystemPanel {
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         root.addView(title, bottomMargin(8));
 
-        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.2.0 · MCU core · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
+        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.3.0 · MCU core · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
         root.addView(versionLine, bottomMargin(8));
 
         LinearLayout diagCard = card("Diagnostics");
@@ -55,6 +57,12 @@ public final class SystemPanel {
         mcuText.setTextIsSelectable(true);
         mcuCard.addView(mcuText);
         root.addView(mcuCard, bottomMargin(8));
+
+        LinearLayout perfCard = card("Device metrics · honest readout");
+        metricsText = UiKit.mono(ctx, "Sampling…", 11.5f, UiKit.col(ctx, R.color.cyan_soft));
+        metricsText.setTextIsSelectable(true);
+        perfCard.addView(metricsText);
+        root.addView(perfCard, bottomMargin(8));
 
         LinearLayout actions = UiKit.row(ctx);
         addAction(actions, "Refresh", "refresh");
@@ -81,7 +89,16 @@ public final class SystemPanel {
             UiKit.col(ctx, R.color.mcu_gold), UiKit.col(ctx, R.color.mcu_edge));
         themeButton.setOnClickListener(v -> cb.onSystemAction("theme"));
         themeRow.addView(themeButton, UiKit.weightLp(1f, ctx, 2));
+        focusButton = UiKit.btn(ctx, "Focus mode: OFF", UiKit.col(ctx, R.color.mcu_panel),
+            UiKit.col(ctx, R.color.cyan), UiKit.col(ctx, R.color.mcu_edge));
+        focusButton.setOnClickListener(v -> cb.onSystemAction("focus"));
+        focusButton.setLayoutParams(UiKit.weightLp(1f, ctx, 2));
+        themeRow.addView(focusButton);
         root.addView(themeRow, bottomMargin(8));
+        LinearLayout reportRow = UiKit.row(ctx);
+        addAction(reportRow, "Device report", "device-report");
+        addAction(reportRow, "Copy report", "copy-report");
+        root.addView(reportRow, bottomMargin(8));
 
         LinearLayout srvCard = card("Saved servers");
         serversText = UiKit.mono(ctx, "[]", 11.5f, UiKit.col(ctx, R.color.text));
@@ -106,8 +123,10 @@ public final class SystemPanel {
     }
 
     public void update(String diagnosticsJson, String savedServersJson, String lastHealthJson,
-                       String mcuTelemetry, String theme) {
+                       String mcuTelemetry, String theme, String metrics, boolean focusOn) {
         themeButton.setText("Theme: " + ("mklv".equals(theme) ? "MK LV" : "MK VII"));
+        focusButton.setText("Focus mode: " + (focusOn ? "ON" : "OFF"));
+        metricsText.setText(metrics == null || metrics.length() == 0 ? "Sampling…" : metrics);
         diagText.setText(diagnosticsJson == null || diagnosticsJson.length() == 0 ? "No diagnostics yet." : diagnosticsJson);
         serversText.setText(savedServersJson == null || savedServersJson.length() == 0 ? "[]" : savedServersJson);
         lastHealthText.setText(lastHealthJson == null || lastHealthJson.length() == 0 ? "No health check yet." : lastHealthJson);

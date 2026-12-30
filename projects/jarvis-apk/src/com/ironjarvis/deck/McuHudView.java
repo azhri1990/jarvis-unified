@@ -34,16 +34,23 @@ public class McuHudView extends View {
     private float level = 0f;
     private float smooth = 0f;
     private boolean muted = false;
+    private boolean frozen = false;
+    private float measuredFps = 0f;
     private final long bootMs = System.currentTimeMillis();
     private long lastFrameMs = 0L;
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE) return;
+            if (frozen || !isAttachedToWindow() || getWindowVisibility() != VISIBLE) return;
             long now = System.currentTimeMillis();
             long interval = active() ? 22L : 33L;
             if (now - lastFrameMs >= interval) {
+                long delta = now - lastFrameMs;
+                if (delta > 0) {
+                    float inst = 1000f / delta;
+                    measuredFps = measuredFps <= 0f ? inst : measuredFps * 0.85f + inst * 0.15f;
+                }
                 lastFrameMs = now;
                 smooth = smooth * 0.74f + level * 0.26f;
                 invalidate();
@@ -129,6 +136,21 @@ public class McuHudView extends View {
 
     public void setMuted(boolean m) {
         muted = m;
+    }
+
+    /** Focus mode: stop the frame tick entirely (0% animation GPU/CPU while active). */
+    public void setFrozen(boolean f) {
+        frozen = f;
+        removeCallbacks(tick);
+        if (!f && isAttachedToWindow() && getWindowVisibility() == VISIBLE) {
+            lastFrameMs = System.currentTimeMillis();
+            post(tick);
+        }
+        invalidate();
+    }
+
+    public float getFps() {
+        return frozen ? 0f : measuredFps;
     }
 
     private boolean active() {
