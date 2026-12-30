@@ -128,6 +128,22 @@ def main() -> int:
                     "deterministic briefing endpoint", f"orb={tiers}, {len(brief.get('suggestions', []))} suggestions")
     except Exception as e:
         ok &= check(False, "deterministic briefing endpoint", str(e))
+    try:
+        idx = json.loads(urllib.request.urlopen(base + "/api/index?q=OmniRoute&limit=3", timeout=4).read())
+        cyber = json.loads(urllib.request.urlopen(base + "/api/cyber/scan", timeout=4).read())
+        smap = json.loads(urllib.request.urlopen(base + "/api/stack/map", timeout=4).read())
+        owners = set((smap.get("canonical_owners") or {}).keys())
+        ok &= check(idx.get("ok") is True and len(idx.get("hits", [])) > 0,
+                    "V3Code-inspired hybrid index", f"{idx.get('files', 0)} files indexed")
+        ok &= check(cyber.get("clean") is True, "cyber protection scan",
+                    f"{cyber.get('scanned_files', 0)} files, 0 findings")
+        ok &= check({"V3Code-inspired", "iCode", "Termux", "APK", "Hex STT"}.issubset(owners),
+                    "canonical stack owner map", ", ".join(sorted(owners)))
+        hud_html = urllib.request.urlopen(base + "/", timeout=3).read().decode("utf-8", "replace")
+        ok &= check("mcu-reactor-frame" in hud_html and "mcu-theme" in hud_html,
+                    "MCU Mark VII / LV HUD skin", "arc-reactor frame + theme toggle")
+    except Exception as e:
+        ok &= check(False, "V3Code/MCU core checks", str(e))
 
     # Local STT (Hex) ------------------------------------------------------
     stt = cfg.get("stt", {})

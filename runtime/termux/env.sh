@@ -9,7 +9,16 @@ if [ -z "${OMNIROUTE_API_KEY:-}" ] && [ -f /public/.omniroute-opencode.key ]; th
   export OMNIROUTE_API_KEY="$(cat /public/.omniroute-opencode.key)"
 fi
 
+jarvis-banner() {
+  cat <<'EOF'
+   ╭──────────────────────────────────────────────────────────╮
+   │  ◉  J.A.R.V.I.S. // MARK VII  ·  STARK INDUSTRIES LOCAL  │
+   │      V3CODE MEMORY/INDEX  ·  ICODE MCP  ·  TERMUX HOST    │
+   ╰──────────────────────────────────────────────────────────╯
+EOF
+  echo "  HUD   $IRON_JARVIS_URL        GW $OMNIROUTE_URL"
+}
 jarvis-status() { curl -s --max-time 3 "$IRON_JARVIS_URL/api/health" | python3 -m json.tool; }
 jarvis-wake()   { curl -s --max-time 3 -X POST "$IRON_JARVIS_URL/api/voice/wake" -H 'Content-Type: application/json' -d '{}'; echo; }
-jarvis-start()  { iron-jarvis start; }
+jarvis-start()  { jarvis-banner; iron-jarvis start; }
 jarvis-stop()   { iron-jarvis stop; }

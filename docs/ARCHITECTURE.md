@@ -2,7 +2,7 @@
 
 ## Android client (`projects/jarvis-apk`)
 
-`com.ironjarvis.deck` (v1.3.0, versionCode 4, installed & verified) is the canonical
+`com.ironjarvis.deck` (v2.0.0, versionCode 5, installed & verified) is the canonical
 rebuilt APK: native Deck/Chat/Voice/System
 tabs plus a lazily-created, persistent WebView HUD tab. `JarvisFsm` is the single
 deterministic event-driven MCU core (legal transitions, watchdog, bounded trace, telemetry);
@@ -18,6 +18,10 @@ execution; credential-shaped writes rejected with 400). Memory is tiered (`short
 `long`, `semantic`) with pinned facts and use-count ranking; `/api/briefing` produces a
 deterministic, honest context briefing and `/api/policy` publishes safety guarantees.
 `POST /api/skills/evolve` offers reviewable prompt revisions requiring `confirm=true`.
+`mcu_core.py` adds a V3Code-inspired local hybrid semantic index (`/api/index`,
+`/api/context`), static cyber scan (`/api/cyber/scan`), and review-before-save drafts
+(`/api/draft`); `/api/stack/map` publishes the canonical V3Code · iCode · Termux owner
+map. The HUD (`ui/hud.css?v=2.0.0`) carries the Mark VII / Mark LV arc-reactor skin.
 The older `deck.agent.app` remains installed with its own signature and is not overwritten.
 
 ```

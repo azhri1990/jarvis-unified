@@ -29,7 +29,7 @@ iron-jarvis stop
 
 ### Android APK — JARVIS Deck
 
-`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v1.3.0, ~97 KB, pure
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v2.0.0, ~101 KB, pure
 framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
 provides an MCU-style deterministic FSM core (`JarvisFsm`) with watchdog + telemetry, a
 cinematic Mark VII / Mark LV arc-reactor HUD (`McuHudView`) with audio-reactive spectrum
@@ -43,8 +43,22 @@ and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-1.3.0.apk
+# signed APK: dist/JarvisDeck-2.0.0.apk
 ```
+
+## MCU Unified — V3Code · iCode · Termux
+
+One canonical owner per function, no duplicate servers or agents:
+
+- **V3Code-inspired (`mcu_core.py`):** tiered persistent memory, local hybrid TF-IDF +
+  lexical + path semantic index (`/api/index`, `/api/context`), static Cyber Protection
+  scan (`/api/cyber/scan`), review-before-save Drafts (`/api/draft`), chat modes
+  (`chat|plan|debug|review|analyze`). Inspired by `HeavenFYouMissed/V3Code` (Apache-2.0);
+  no code or assets copied, no telemetry, no code execution.
+- **iCode:** MCP tool plane `:33609/mcp`, phone control, canonical agent runtime.
+- **Termux:** host OmniRoute `:20128`, bridge `:8788`, `jarvis_recover.sh`, MCU boot banner.
+- **HUD:** Mark VII / Mark LV arc-reactor skin (`ui/hud.css?v=2.0.0`) with theme toggle,
+  telemetry strip, and tactical Index / Context / Cyber / Map / Briefing / Draft controls.
 
 Open the HUD at `http://127.0.0.1:8099/` (or install the JARVIS APK and point it at the
 local default; it expects this exact port and API). All 48 `.html` routes referenced by

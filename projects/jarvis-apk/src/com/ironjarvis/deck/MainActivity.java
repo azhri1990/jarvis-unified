@@ -176,7 +176,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v1.3.0 · MCU core online");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "JARVIS Deck v2.0.0 · MCU · V3Code · iCode · Termux");
         handleIntent(getIntent());
         refreshHealth();
     }
@@ -601,10 +601,11 @@ public class MainActivity extends Activity implements
             case "chat": selectTab(TAB_CHAT); chatPanel().focusInput(); break;
             case "hud": selectTab(TAB_HUD); break;
             case "selfheal": runSelfHeal(); break;
-            case "briefing":
-                selectTab(TAB_CHAT);
-                sendChat("jarvis", "Give me a concise briefing on the current stack status and any degraded services.");
-                break;
+            case "briefing": fetchTextDialog("Tactical briefing", "api/briefing", 6000); break;
+            case "index": showIndexDialog(); break;
+            case "cyber": fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
+            case "stack-map": fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
+            case "draft": showDraftForm(); break;
             case "system": selectTab(TAB_SYSTEM); break;
             case "fix": fixConnection(); break;
             case "settings": showServerDialog(); break;
@@ -647,6 +648,11 @@ public class MainActivity extends Activity implements
             case "copy-report": copyText("Device report", deviceReport.toJson(
                 appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
                 orbFps(), true, tts.isReady()), true); break;
+            case "briefing": fetchTextDialog("Tactical briefing", "api/briefing", 6000); break;
+            case "index": showIndexDialog(); break;
+            case "cyber": fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
+            case "stack-map": fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
+            case "draft": showDraftForm(); break;
             case "fix": fixConnection(); break;
             case "docs": showDocsDialog(); break;
             case "copy-start": copyText("Start command", START_CMD, true); break;
@@ -1058,6 +1064,11 @@ public class MainActivity extends Activity implements
                         appVersion(), fsm.isOnline(), lastLatency, fsm.state().name(), focusMode,
                         orbFps(), true, tts.isReady()));
                     break;
+                case "briefing": fetchTextDialog("Tactical briefing", "api/briefing", 6000); break;
+                case "index": showIndexDialog(uri.getQueryParameter("q") == null ? "" : uri.getQueryParameter("q")); break;
+                case "cyber": fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
+                case "map": fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
+                case "draft": showDraftForm(); break;
                 case "speak":
                     tts.speak(uri.getQueryParameter("text"), 1.0f);
                     break;
@@ -1369,12 +1380,119 @@ public class MainActivity extends Activity implements
         }
     }
 
+    private void fetchTextDialog(final String title, final String path, final int timeoutMs) {
+        io.execute(() -> {
+            HttpApi.Result r = HttpApi.get(prefs.url(), path, timeoutMs);
+            ui.post(() -> showTextDialog(title, r.ok() ? r.body : ("Request failed: " + r.summary())));
+        });
+    }
+
+    private void showIndexDialog() {
+        showIndexDialog("");
+    }
+
+    private void showIndexDialog(String initialQuery) {
+        LinearLayout form = UiKit.col(this);
+        form.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 8), UiKit.dp(this, 18), UiKit.dp(this, 8));
+        EditText q = new EditText(this);
+        q.setHint("Semantic index query… e.g. OmniRoute recovery");
+        q.setText(initialQuery == null ? "" : initialQuery);
+        q.setSingleLine(true);
+        form.addView(q);
+        new AlertDialog.Builder(this)
+                .setTitle("Local semantic index")
+                .setView(form)
+                .setPositiveButton("Search", (d, w) -> {
+                    final String query = q.getText().toString().trim();
+                    io.execute(() -> {
+                        HttpApi.Result r = HttpApi.get(prefs.url(),
+                            "api/index?q=" + HttpApi.encode(query) + "&limit=8", 8000);
+                        ui.post(() -> showTextDialog("Index · " + query,
+                            r.ok() ? formatIndex(r.body) : ("Search failed: " + r.summary())));
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private String formatIndex(String body) {
+        try {
+            JSONObject o = new JSONObject(body);
+            JSONArray hits = o.optJSONArray("hits");
+            if (hits == null || hits.length() == 0) return "No index hits.";
+            StringBuilder sb = new StringBuilder("Indexed files: " + o.optInt("files") + "\n\n");
+            for (int i = 0; i < hits.length(); i++) {
+                JSONObject h = hits.optJSONObject(i);
+                if (h == null) continue;
+                sb.append(h.optString("path", "")).append(':').append(h.optInt("line", 1))
+                    .append(" [").append(h.optDouble("score", 0)).append("]\n  ")
+                    .append(h.optString("snippet", "")).append("\n\n");
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return body;
+        }
+    }
+
+    private void showDraftForm() {
+        LinearLayout form = UiKit.col(this);
+        form.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 8), UiKit.dp(this, 18), UiKit.dp(this, 8));
+        EditText path = new EditText(this);
+        path.setHint("README.md / CHANGELOG.md / docs/*.md / agents/*.md");
+        path.setText("README.md");
+        path.setSingleLine(true);
+        EditText note = new EditText(this);
+        note.setHint("Reviewable note to append (no code/shell/secrets)");
+        note.setMinLines(3);
+        form.addView(path);
+        form.addView(note, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0, this));
+        new AlertDialog.Builder(this)
+                .setTitle("MCU Draft · review before save")
+                .setView(form)
+                .setPositiveButton("Preview", (d, w) -> {
+                    final String p = path.getText().toString().trim();
+                    final String ins = note.getText().toString().trim();
+                    if (p.length() == 0 || ins.length() == 0) return;
+                    io.execute(() -> {
+                        JSONObject body = new JSONObject();
+                        try { body.put("path", p); body.put("instruction", ins); } catch (Exception ignored) {}
+                        HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/draft", body.toString(), 8000);
+                        final String text = r.ok() ? formatDraft(r.body) : ("Draft failed: " + r.summary());
+                        ui.post(() -> new AlertDialog.Builder(this)
+                                .setTitle("Draft diff · " + p)
+                                .setMessage(text.length() > 1800 ? text.substring(0, 1800) + "…" : text)
+                                .setPositiveButton("Apply", (dd, ww) -> io.execute(() -> {
+                                    JSONObject c = new JSONObject();
+                                    try { c.put("path", p); c.put("instruction", ins); c.put("confirm", true); }
+                                    catch (Exception ignored) {}
+                                    HttpApi.Result applied = HttpApi.postJson(prefs.url(), "api/draft", c.toString(), 8000);
+                                    ui.post(() -> UiKit.toast(this,
+                                        applied.ok() ? "Draft applied · backup saved" : applied.body));
+                                }))
+                                .setNegativeButton("Reject", null)
+                                .show());
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private String formatDraft(String body) {
+        try {
+            JSONObject o = new JSONObject(body);
+            return o.optString("diff", o.optString("error", body));
+        } catch (Exception e) {
+            return body;
+        }
+    }
+
     private void showQuickActions() {
         String[] items = {
             "Open HUD", "Speak (Voice)", "Chat input", "Run self-heal", "Recheck health",
             "Fix connection", "Change server URL", "Copy start command", "Copy diagnostics",
             "Share diagnostics", "Local help", "Open Termux", "Clear WebView data",
-            "Persistent memory", "Skill Forge"
+            "Persistent memory", "Skill Forge", "Tactical briefing",
+            "Semantic index", "Cyber scan", "Canonical stack map"
         };
         new AlertDialog.Builder(this)
                 .setTitle("Quick actions")
@@ -1395,6 +1513,10 @@ public class MainActivity extends Activity implements
                         case 12: if (hud != null) hud.clearWebData(); UiKit.toast(this, "WebView data cleared"); break;
                         case 13: showMemoryDialog(); break;
                         case 14: showSkillForgeDialog(); break;
+                        case 15: fetchTextDialog("Tactical briefing", "api/briefing", 6000); break;
+                        case 16: showIndexDialog(); break;
+                        case 17: fetchTextDialog("Cyber protection", "api/cyber/scan", 8000); break;
+                        case 18: fetchTextDialog("Canonical stack map", "api/stack/map", 6000); break;
                         default: break;
                     }
                 })
@@ -1500,7 +1622,11 @@ public class MainActivity extends Activity implements
                 + "Deep links: agentdeck://set-server, agentdeck://fix-connection, "
                 + "agentdeck://local-diagnostics, agentdeck://quick-actions, agentdeck://recheck-health,\n"
                 + "mcu://state, mcu://diag, mcu://reset, mcu://theme, mcu://memory, mcu://skills,\n"
-                + "mcu://focus, mcu://report\n"
+                + "mcu://focus, mcu://report, mcu://briefing, mcu://index?q=…,\n"
+                + "mcu://cyber, mcu://map, mcu://draft\n\n"
+                + "V3Code-inspired core: /api/memory (tiered), /api/index (hybrid retrieval),\n"
+                + "/api/context, /api/cyber/scan, /api/draft (review before save),\n"
+                + "/api/stack/map (V3Code · iCode · Termux canonical owners).\n"
                 + "jarvis://tab/chat, jarvis://speak?text=hello\n\n"
                 + "Persistent memory: say 'remember …' or 'recall', or use System › Memory.\n"
                 + "Skill Forge: reusable prompt templates (no code execution) in System › Skill forge.\n"
@@ -1591,6 +1717,12 @@ public class MainActivity extends Activity implements
         orbFps(), true, tts.isReady()); }
     @Override public void bridgeSetFocusMode(boolean on) { ui.post(() -> setFocusMode(on, false)); }
     @Override public boolean bridgeIsFocusMode() { return focusMode; }
+    @Override public String bridgeSearchIndex(String query) {
+        return blockingApi("GET", "api/index?q=" + HttpApi.encode(query) + "&limit=8", null).body;
+    }
+    @Override public String bridgeCyberScan() { return blockingApi("GET", "api/cyber/scan", null).body; }
+    @Override public String bridgeGetStackMap() { return blockingApi("GET", "api/stack/map", null).body; }
+    @Override public String bridgeGetBriefing() { return blockingApi("GET", "api/briefing", null).body; }
     @Override public void bridgeResetMcu() { ui.post(() -> { fsm.reset(); UiKit.toast(this, "MCU core reset"); }); }
     @Override public void bridgeSetMcuTheme(String theme) { ui.post(() -> { prefs.setTheme(theme); applyMcuTheme(); }); }
     @Override public void bridgeShowMemory() { ui.post(this::showMemoryDialog); }

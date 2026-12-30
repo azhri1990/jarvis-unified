@@ -30,6 +30,10 @@ public final class JarvisBridge {
         String bridgeGetDeviceReport();
         void bridgeSetFocusMode(boolean on);
         boolean bridgeIsFocusMode();
+        String bridgeSearchIndex(String query);
+        String bridgeCyberScan();
+        String bridgeGetStackMap();
+        String bridgeGetBriefing();
         void bridgeResetMcu();
         void bridgeSetMcuTheme(String theme);
         void bridgeShowMemory();
@@ -179,6 +183,30 @@ public final class JarvisBridge {
     @JavascriptInterface
     public boolean isFocusMode() {
         try { return host.bridgeIsFocusMode(); } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public String searchIndex(String query) {
+        try { return safeStr(host.bridgeSearchIndex(safeStr(query, "")), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public String cyberScan() {
+        try { return safeStr(host.bridgeCyberScan(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public String getStackMap() {
+        try { return safeStr(host.bridgeGetStackMap(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
+    }
+
+    @JavascriptInterface
+    public String getBriefing() {
+        try { return safeStr(host.bridgeGetBriefing(), "{}"); }
+        catch (Exception e) { return "{\"ok\":false}"; }
     }
 
     @JavascriptInterface

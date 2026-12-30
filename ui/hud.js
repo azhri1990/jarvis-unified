@@ -488,3 +488,111 @@ function boot() {
 }
 
 boot();
+
+// ── MCU / Mark VII · Mark LV tactical layer ────────────────────────────
+let mcuTheme = localStorage.getItem("jarvis_mcu_theme") === "mklv" ? "mklv" : "mk7";
+
+function applyMcuTheme(t) {
+  mcuTheme = t === "mklv" ? "mklv" : "mk7";
+  document.documentElement.setAttribute("data-mcu-theme", mcuTheme);
+  localStorage.setItem("jarvis_mcu_theme", mcuTheme);
+  const btn = $("#mcu-theme");
+  if (btn) btn.textContent = mcuTheme === "mklv" ? "MK LV" : "MK VII";
+  try { window.JarvisNative?.setMcuTheme?.(mcuTheme); } catch (_) {}
+}
+applyMcuTheme(mcuTheme);
+$("#mcu-theme")?.addEventListener("click", () => applyMcuTheme(mcuTheme === "mk7" ? "mklv" : "mk7"));
+
+function mcuSet(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+async function refreshMcuTelemetry() {
+  try {
+    const [h, s] = await Promise.all([
+      fetch("/api/health", { cache: "no-store" }).then(r => r.json()),
+      fetch("/api/stt", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+    ]);
+    const gw = (h.services || {}).omniroute || {};
+    mcuSet("mcu-stt", "STT " + (s.state || "—").toUpperCase());
+    mcuSet("mcu-gw", "GW " + (gw.state || "—").toUpperCase());
+    const up = Number(h.uptime_s || 0);
+    mcuSet("mcu-up", "UP " + (up >= 3600 ? (up / 3600).toFixed(1) + "h" : Math.round(up / 60) + "m"));
+    if (navigator.getBattery) {
+      try { const b = await navigator.getBattery(); mcuSet("mcu-pwr", "PWR " + Math.round(b.level * 100) + "%"); }
+      catch (_) { mcuSet("mcu-pwr", "PWR OK"); }
+    } else {
+      mcuSet("mcu-pwr", "PWR " + (h.degraded ? "NOMINAL" : "FULL"));
+    }
+  } catch (_) {}
+}
+refreshMcuTelemetry();
+setInterval(refreshMcuTelemetry, 15000);
+
+function mcuDrawer(title, text) {
+  const drawer = $("#mcu-drawer");
+  if (!drawer) return;
+  mcuSet("mcu-drawer-title", title);
+  const out = $("#mcu-output");
+  if (out) out.textContent = text;
+  drawer.hidden = false;
+}
+$("#mcu-drawer-close")?.addEventListener("click", () => {
+  const d = $("#mcu-drawer"); if (d) d.hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { const d = $("#mcu-drawer"); if (d) d.hidden = true; }
+});
+
+async function mcuAction(action) {
+  const q = ($("#mcu-query")?.value || "").trim();
+  const pill = $("#mcu-mode-pill");
+  if (pill) pill.textContent = action.toUpperCase();
+  try {
+    if (action === "index") {
+      const d = await fetch("/api/index?q=" + encodeURIComponent(q) + "&limit=8", { cache: "no-store" }).then(r => r.json());
+      const lines = (d.hits || []).map(h => `${esc(h.path)}:${h.line} [${h.score}]\n  ${esc(h.snippet)}`);
+      return mcuDrawer("LOCAL SEMANTIC INDEX · " + d.files + " FILES", lines.join("\n\n") || "No hits.");
+    }
+    if (action === "context") {
+      const d = await fetch("/api/context?q=" + encodeURIComponent(q), { cache: "no-store" }).then(r => r.json());
+      const hits = (d.index_hits || []).map(h => `  ${esc(h.path)}:${h.line} — ${esc(h.snippet)}`).join("\n");
+      const mem = (d.pinned_memories || []).map(m => `  [${esc(m.tier || "working")}] ${esc(m.key)}: ${esc(m.value)}`).join("\n");
+      return mcuDrawer("CONTEXT BRIDGE", `${esc(d.mode)}\n\nINDEX:\n${hits || "  (none)"}\n\nPINNED MEMORY:\n${mem || "  (none)"}\n\nSTACK:\n${JSON.stringify(d.stack || {}, null, 2)}`);
+    }
+    if (action === "cyber") {
+      const d = await fetch("/api/cyber/scan", { cache: "no-store" }).then(r => r.json());
+      const findings = (d.findings || []).map(f => `${esc(f.path)}:${f.line} [${esc(f.rule)}] ${esc(f.snippet)}`).join("\n");
+      return mcuDrawer("CYBER PROTECTION", `clean: ${d.clean}\nscanned_files: ${d.scanned_files}\nmode: ${esc(d.mode)}\n\n${findings || "No unsafe patterns detected."}`);
+    }
+    if (action === "map") {
+      const d = await fetch("/api/stack/map", { cache: "no-store" }).then(r => r.json());
+      return mcuDrawer("CANONICAL STACK MAP · " + esc(d.theme), JSON.stringify(d.canonical_owners || {}, null, 2));
+    }
+    if (action === "brief") {
+      const d = await fetch("/api/briefing", { cache: "no-store" }).then(r => r.json());
+      return mcuDrawer("TACTICAL BRIEFING", `${esc(d.salutation)}\n${esc(d.time)}\n\nSUGGESTIONS:\n${(d.suggestions || []).map(s => "• " + esc(s)).join("\n")}\n\nISSUES: ${(d.issues || []).join(", ") || "none"}`);
+    }
+    if (action === "draft") {
+      const path = window.prompt("MCU Draft — document path:", "README.md");
+      if (!path) return;
+      const instruction = window.prompt("MCU Draft — reviewable note to append (no code/shell/secrets):", "");
+      if (!instruction) return;
+      const body = JSON.stringify({ path, instruction });
+      const preview = await fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(r => r.json());
+      if (!preview.ok || !preview.review) return mcuDrawer("DRAFT PREVIEW", esc(preview.error || "Preview unavailable"));
+      mcuDrawer("DRAFT PREVIEW · " + esc(preview.path), preview.diff);
+      if (!window.confirm("Apply this reviewed draft? A backup is saved first.")) return;
+      const applied = await fetch("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path, instruction, confirm: true }) }).then(r => r.json());
+      mcuDrawer("DRAFT APPLIED", applied.ok ? "Applied to " + esc(applied.path) + " (" + applied.bytes + " bytes)" : esc(applied.error));
+    }
+  } catch (e) {
+    mcuDrawer("TACTICAL ERROR", esc(e.message));
+  } finally {
+    if (pill) pill.textContent = "READY";
+  }
+}
+
+$$("[data-mcu]").forEach(btn => btn.addEventListener("click", () => mcuAction(btn.dataset.mcu)));

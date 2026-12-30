@@ -7,9 +7,9 @@ key, so both apps can coexist during migration.
 
 - **Label:** JARVIS Deck
 - **Package:** `com.ironjarvis.deck`
-- **Version:** 1.3.0 (versionCode 4)
+- **Version:** 2.0.0 (versionCode 5)
 - **Min / target SDK:** 26 / 34
-- **Size:** ~97 KB
+- **Size:** ~101 KB
 - **Dependencies:** pure Android framework Java (no AndroidX, no Gradle, no native `.so`)
 
 ## MCU core + Mark VII / Mark LV cinematic HUD (v1.1.0)
@@ -62,6 +62,15 @@ Buildonaut's Brahma Evo video — clean-room, no code/assets copied:
   Command Dock (Speak, Self-heal, Reconnect, Metrics, Exit), orb animation stops (0% GPU/CPU),
   polling backs off to 60 s, `keepScreenOn` on. Zero `SYSTEM_ALERT_WINDOW`, zero frame
   synthesis, zero game patching, zero Wireless Debugging/Shizuku, zero force-stop of other apps.
+## MCU Unified v2.0.0 — V3Code · iCode · Termux
+
+- Native System actions and `mcu://` deep links for `/api/briefing`, `/api/index?q=…`,
+  `/api/cyber/scan`, `/api/stack/map`, and review-before-save `/api/draft`.
+- Bridges `searchIndex`, `cyberScan`, `getStackMap`, `getBriefing`; theme toggle syncs
+  with the WebView HUD via `setMcuTheme`.
+- Visual/inspiration credit: `HeavenFYouMissed/V3Code` (Apache-2.0) and
+  `mahueck/J.A.R.V.I.S.-Mk.-LV-AI-Assistant` (CC BY-NC 4.0) — clean-room, no code/assets copied.
+
 - **Reviewable Evo:** `POST /api/skills/evolve` proposes a prompt-template revision
   (`review: true`) and applies only with `confirm: true`, keeping bounded revision history.
   Rejects code/shell instructions and credential-shaped values; `GET /api/policy` publishes

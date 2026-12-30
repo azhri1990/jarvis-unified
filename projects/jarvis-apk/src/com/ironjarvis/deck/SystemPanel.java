@@ -43,7 +43,7 @@ public final class SystemPanel {
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         root.addView(title, bottomMargin(8));
 
-        versionLine = UiKit.tv(ctx, "JARVIS Deck v1.3.0 · MCU core · Android API 26+", 12.5f, UiKit.col(ctx, R.color.muted));
+        versionLine = UiKit.tv(ctx, "JARVIS Deck v2.0.0 · MCU · V3Code · iCode · Termux", 12.5f, UiKit.col(ctx, R.color.muted));
         root.addView(versionLine, bottomMargin(8));
 
         LinearLayout diagCard = card("Diagnostics");
@@ -97,8 +97,14 @@ public final class SystemPanel {
         root.addView(themeRow, bottomMargin(8));
         LinearLayout reportRow = UiKit.row(ctx);
         addAction(reportRow, "Device report", "device-report");
-        addAction(reportRow, "Copy report", "copy-report");
+        addAction(reportRow, "Briefing", "briefing");
+        addAction(reportRow, "Stack map", "stack-map");
         root.addView(reportRow, bottomMargin(8));
+        LinearLayout evoRow = UiKit.row(ctx);
+        addAction(evoRow, "Index", "index");
+        addAction(evoRow, "Cyber scan", "cyber");
+        addAction(evoRow, "Draft", "draft");
+        root.addView(evoRow, bottomMargin(8));
 
         LinearLayout srvCard = card("Saved servers");
         serversText = UiKit.mono(ctx, "[]", 11.5f, UiKit.col(ctx, R.color.text));

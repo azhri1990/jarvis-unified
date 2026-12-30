@@ -311,3 +311,25 @@
   honest proactive suggestions (e.g. OmniRoute recovery command) with zero LLM calls.
 - Added a composed British dry-wit opening to gateway-offline replies while preserving
   exact diagnostics; `doctor.py` verifies the briefing endpoint.
+
+### MCU Unified v2.0.0 — V3Code · iCode · Termux blend (2026-12-30)
+
+- Clean-room, V3Code-inspired core (`mcu_core.py`, Apache-2.0 project credited as
+  inspiration only, no code/assets copied): local hybrid TF-IDF + lexical + path semantic
+  index over 51 canonical files (`GET /api/index`, `POST /api/index/rebuild`),
+  `GET /api/context` Context Bridge, static `GET /api/cyber/scan` (28 files, 0 findings),
+  review-before-save `POST /api/draft` with atomic backups, and chat `mode`
+  (`chat|plan|debug|review|analyze`).
+- `GET /api/stack/map`: single canonical owner map across V3Code-inspired core, iCode MCP
+  `:33609`, Termux host (OmniRoute `:20128`, bridge `:8788`, recovery script), APK, Hex STT.
+- MCU HUD skin (`ui/index.html`, `ui/hud.css`, `ui/hud.js?v=2.0.0`): Mark VII / Mark LV
+  theme toggle synced with APK, spinning arc-reactor brand mark, reactor frame with corner
+  brackets and sweeping scanlines, live `PWR / STT / GW / UP` telemetry, and tactical
+  controls for Index, Context, Cyber, Stack Map, Briefing, and Draft (all escaped output).
+- Termux polish: `jarvis-banner` in `runtime/termux/env.sh` and MCU header in
+  `/sdcard/Download/termux-config/jarvis_recover.sh`; no secrets printed.
+- APK v2.0.0 (versionCode 5, ~101 KB, built, signed, installed and launched): native
+  Briefing/Index/Cyber/Stack Map/Draft actions, `mcu://` deep links, and
+  `searchIndex`/`cyberScan`/`getStackMap`/`getBriefing` JS bridges.
+- `doctor.py` extended with index, cyber scan, canonical owner map, and MCU HUD checks:
+  `OK (with 1 warning: OmniRoute unresponsive)`.

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050912">
   <title>Iron JARVIS — HUD</title>
-  <link rel="stylesheet" href="/ui/hud.css?v=1.0.1">
+  <link rel="stylesheet" href="/ui/hud.css?v=2.0.0">
 </head>
 <body>
 <div class="grid-bg" aria-hidden="true"></div>
@@ -19,7 +19,10 @@
       <div class="brand-sub" id="brand-sub">UNIFIED STACK · 127.0.0.1:8099</div>
     </div>
   </div>
-  <div class="clock" id="clock">--:--:--</div>
+  <div class="topbar-right">
+    <button class="mcu-theme-btn" id="mcu-theme" type="button" title="Switch Mark VII / Mark LV HUD theme">MK VII</button>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
 </header>
 
 <nav class="tabs" id="tabs">
@@ -35,11 +38,16 @@
   <!-- HUD -->
   <section class="view" id="view-hud">
     <div class="panel orb-panel">
+      <div class="mcu-reactor-frame" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
       <div class="reticle" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       <svg id="main-orb" class="main-orb" width="150" height="150" aria-label="Agent status orb"></svg>
       <div class="orb-state" id="orb-state">IDLE</div>
       <div class="orb-detail" id="orb-detail">Connecting to unified stack…</div>
       <div class="orb-meta" id="orb-meta">—</div>
+      <div class="mcu-telemetry">
+        <span id="mcu-pwr">PWR —</span><span id="mcu-stt">STT —</span>
+        <span id="mcu-gw">GW —</span><span id="mcu-up">UP —</span>
+      </div>
     </div>
 
     <div class="panel agents-panel">
@@ -73,7 +81,31 @@
       </div>
       <div id="recovery-hint" class="recovery-hint" hidden></div>
     </div>
+
+    <div class="panel mcu-panel">
+      <div class="panel-title">MARK VII // V3CODE · ICODE · TERMUX <span class="pill" id="mcu-mode-pill">READY</span></div>
+      <div class="mcu-query-row">
+        <input id="mcu-query" type="text" autocomplete="off" placeholder="Semantic index query… e.g. OmniRoute recovery" aria-label="Index query">
+        <button class="mcu-btn" data-mcu="index" type="button">INDEX</button>
+        <button class="mcu-btn" data-mcu="context" type="button">CONTEXT</button>
+      </div>
+      <div class="mcu-btn-row">
+        <button class="mcu-btn" data-mcu="cyber" type="button">CYBER</button>
+        <button class="mcu-btn" data-mcu="map" type="button">STACK MAP</button>
+        <button class="mcu-btn" data-mcu="brief" type="button">BRIEFING</button>
+        <button class="mcu-btn" data-mcu="draft" type="button">DRAFT</button>
+      </div>
+    </div>
   </section>
+
+  <div class="mcu-drawer" id="mcu-drawer" hidden>
+    <div class="panel mcu-drawer-panel">
+      <div class="panel-title"><span id="mcu-drawer-title">TACTICAL READOUT</span>
+        <button class="mcu-btn" id="mcu-drawer-close" type="button">CLOSE</button>
+      </div>
+      <pre id="mcu-output" class="mcu-output"></pre>
+    </div>
+  </div>
 
   <!-- Chat -->
   <section class="view" id="view-chat" hidden>
@@ -176,6 +208,6 @@
   <span id="footer-ver">v1.0.0</span>
 </footer>
 
-<script type="module" src="/ui/hud.js?v=1.0.1"></script>
+<script type="module" src="/ui/hud.js?v=2.0.0"></script>
 </body>
 </html>

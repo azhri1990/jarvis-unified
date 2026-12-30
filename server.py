@@ -27,6 +27,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import mcu_core
+
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config" / "stack.json"
 CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
@@ -326,6 +328,10 @@ def health_payload(force: bool = False) -> dict:
             "skills": "/api/skills",
             "policy": "/api/policy",
             "briefing": "/api/briefing",
+            "index": "/api/index",
+            "context": "/api/context",
+            "cyber": "/api/cyber/scan",
+            "stack_map": "/api/stack/map",
         },
     }
 
@@ -1115,6 +1121,67 @@ class Handler(BaseHTTPRequestHandler):
                     "tone": "calm, precise, composed British register — honest diagnostics only",
                 })
                 return
+            if path == "/api/index":
+                q = (qs.get("q") or [""])[0]
+                try:
+                    limit = max(1, min(20, int((qs.get("limit") or ["8"])[0])))
+                except ValueError:
+                    limit = 8
+                send_json(self, 200, mcu_core.search(ROOT, q, limit))
+                return
+            if path == "/api/context":
+                q = (qs.get("q") or [""])[0]
+                hits = mcu_core.search(ROOT, q, 5).get("hits", [])
+                with STORE_LOCK:
+                    memories = sorted(_load_store(MEMORY_FILE, "entries"),
+                        key=lambda e: (bool(e.get("pinned")), int(e.get("uses", 0))), reverse=True)[:5]
+                svc = probe_services()
+                send_json(self, 200, {
+                    "ok": True, "query": q,
+                    "mode": "V3Code-inspired hybrid retrieval (TF-IDF + lexical + path bonus)",
+                    "index_hits": hits, "pinned_memories": memories,
+                    "stack": {k: v.get("state") for k, v in svc.items()},
+                    "orb": orb_payload(),
+                })
+                return
+            if path == "/api/cyber/scan":
+                send_json(self, 200, mcu_core.cyber_scan(ROOT))
+                return
+            if path == "/api/stack/map":
+                svc = probe_services()
+                send_json(self, 200, {
+                    "ok": True, "name": SERVER_NAME, "version": SERVER_VERSION,
+                    "theme": "MCU · Mark VII / Mark LV",
+                    "canonical_owners": {
+                        "V3Code-inspired": {
+                            "role": "memory, hybrid index, cyber scan, gated drafts in mcu_core.py + server.py",
+                            "endpoints": ["/api/memory", "/api/index", "/api/context", "/api/cyber/scan", "/api/draft"],
+                            "code_execution": False,
+                        },
+                        "iCode": {
+                            "role": "MCP tool plane, phone control, canonical agent runtime",
+                            "mcp": "http://127.0.0.1:33609/mcp",
+                            "state": (svc.get("icode_mcp") or {}).get("state"),
+                        },
+                        "Termux": {
+                            "role": "host OmniRoute CLI, bridge, recovery scripts (host /data owned)",
+                            "omniroute": "http://127.0.0.1:20128",
+                            "omniroute_state": (svc.get("omniroute") or {}).get("state"),
+                            "bridge": "http://127.0.0.1:8788",
+                            "recovery": "bash /sdcard/Download/termux-config/jarvis_recover.sh",
+                        },
+                        "APK": {
+                            "role": "com.ironjarvis.deck native MCU core + arc-reactor HUD",
+                            "server": "http://127.0.0.1:8099/",
+                        },
+                        "Hex STT": {
+                            "role": "canonical local speech-to-text",
+                            "state": stt_payload().get("state"),
+                        },
+                    },
+                    "policy": SAFETY_POLICY,
+                })
+                return
             if path == "/api/orbs":
                 send_json(self, 200, {"ok": True, "orb_map": ORB_MAP, "orb_variants": ORB_VARIANTS})
                 return
@@ -1437,6 +1504,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not message:
                     send_json(self, 400, {"ok": False, "error": "message is required"})
                     return
+                mode = str(body.get("mode") or "chat").strip().lower()
+                MODE_HINTS = {
+                    "plan": "Respond with a concise numbered plan and the single first action.",
+                    "debug": "State a hypothesis, the evidence needed, the smallest fix, and how to verify it.",
+                    "review": "Audit for correctness, safety, and regressions; cite exact files or lines when known.",
+                    "analyze": "Give a short structured analysis with facts, risks, and recommended next step.",
+                }
+                if mode in MODE_HINTS:
+                    message = f"[{mode.upper()} MODE · {MODE_HINTS[mode]}]\n{message}"
                 set_orb_state("working", f"{agent} is processing the request", source="chat")
                 svc = probe_services()
                 gw_state = (svc.get("omniroute") or {}).get("state")
@@ -1460,6 +1536,21 @@ class Handler(BaseHTTPRequestHandler):
                     CHAT_HISTORY.append({"role": "assistant", "content": resp["reply"], "agent": agent, "at": time.time(), "source": resp["source"]})
                     del CHAT_HISTORY[:-100]
                 send_json(self, 200, resp)
+                return
+
+            if path == "/api/index/rebuild":
+                send_json(self, 200, mcu_core.build_index(ROOT, force=True))
+                return
+
+            if path == "/api/draft":
+                body = self._json_body()
+                ts = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+                backup = STATE_DIR / "backups" / ("mcu-draft-" + ts)
+                code, resp = mcu_core.draft_preview(
+                    ROOT, str(body.get("path", "")), str(body.get("instruction", "")),
+                    confirm=bool(body.get("confirm", False)), backup_dir=backup,
+                )
+                send_json(self, code, resp)
                 return
 
             if path == "/api/memory/use":
