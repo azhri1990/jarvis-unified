@@ -113,7 +113,10 @@ public class McuHudView extends View {
     }
 
     public void setTheme(String next) {
-        String t = "mklv".equals(next) ? "mklv" : "mk7";
+        String t = next == null ? "mk7" : next.toLowerCase(Locale.US);
+        if (!java.util.Arrays.asList("mk7", "mklv", "crimson", "emerald", "arctic", "violet").contains(t)) {
+            t = "mk7";
+        }
         if (t.equals(theme)) return;
         theme = t;
         resolvePalette();
@@ -129,19 +132,22 @@ public class McuHudView extends View {
     }
 
     private void resolvePalette() {
-        boolean lv = "mklv".equals(theme);
-        int pri = lv ? Color.rgb(255, 195, 77) : Color.rgb(92, 214, 255);
-        int violet = lv ? Color.rgb(63, 216, 255) : Color.rgb(142, 108, 255);
-        int white = lv ? Color.rgb(255, 244, 210) : Color.rgb(220, 248, 255);
+        int pri, violet, white;
+        switch (theme) {
+            case "mklv": pri = Color.rgb(255, 195, 77); violet = Color.rgb(63, 216, 255); white = Color.rgb(255, 244, 210); break;
+            case "crimson": pri = Color.rgb(255, 92, 112); violet = Color.rgb(255, 185, 77); white = Color.rgb(255, 224, 224); break;
+            case "emerald": pri = Color.rgb(72, 236, 168); violet = Color.rgb(63, 216, 255); white = Color.rgb(220, 255, 240); break;
+            case "arctic": pri = Color.rgb(190, 232, 255); violet = Color.rgb(92, 150, 255); white = Color.rgb(250, 253, 255); break;
+            case "violet": pri = Color.rgb(186, 132, 255); violet = Color.rgb(92, 214, 255); white = Color.rgb(242, 230, 255); break;
+            default: pri = Color.rgb(92, 214, 255); violet = Color.rgb(142, 108, 255); white = Color.rgb(220, 248, 255); break;
+        }
         switch (mode) {
             case "listening":
-                accent = lv ? Color.rgb(255, 205, 95) : Color.rgb(46, 229, 157);
-                rim = violet; coreCol = white; break;
+                accent = Color.rgb(46, 229, 157); rim = violet; coreCol = white; break;
             case "transcribing":
             case "thinking":
             case "working":
-                accent = lv ? Color.rgb(255, 165, 48) : Color.rgb(255, 195, 77);
-                rim = pri; coreCol = Color.rgb(255, 244, 205); break;
+                accent = Color.rgb(255, 195, 77); rim = pri; coreCol = Color.rgb(255, 244, 205); break;
             case "speaking":
                 accent = pri; rim = violet; coreCol = white; break;
             case "offline":

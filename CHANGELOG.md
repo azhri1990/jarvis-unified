@@ -410,3 +410,21 @@
 - HUD and APK now show one unified core with a `TACTICAL` mode chip / cycle instead of
   two separate agent buttons; existing `agent: ultron` calls remain compatible.
 - APK v3.1.0 (versionCode 9) built & signed; `docs/ULTRON-RESEARCH.md` records the merge.
+
+### Research cycle: RRF-5 retrieval, Context Bridge, 6-theme HUD (v3.2.0, 2026-12-30)
+
+- Researched `openclaw-jarvis-ui` (6 HSL themes, power-save 60→15 fps, SSE monitor),
+  `jarvis_ai` (cinematic boot, STOP, approval cards), `V3Code` Beast/Context Bridge,
+  and OmniRoute diagnostics (`cheaper-inference/OmniRoute`; host-side `:20128` remains
+  Termux-owned and unresponsive from PRoot).
+- `mcu_core.py`: upgraded `/api/index` to **5-signal Reciprocal Rank Fusion** (TF-IDF,
+  exact phrase, identifier/symbol, path, recency) with structure-aware chunk counts;
+  added `context_symbols()` Context Bridge returning real function/class signatures,
+  surfaced in `/api/context`.
+- HUD: 6 MCU palettes (`mk7`, `mklv`, `crimson`, `emerald`, `arctic`, `violet`),
+  persisted power-save mode (throttles particle canvas ~11 fps, disables scanlines),
+  and cinematic boot (`B` key / BOOT button). Fixed missing explicit `mk7` CSS selector.
+- Termux: added `jarvis-boot` in `runtime/termux/env.sh` (HUD/OmniRoute/bridge check, no secrets).
+- APK v3.2.0 (versionCode 10, 111,308 bytes / 108.7 KiB): 6 palette parity with HUD, installed & launched;
+  verified single weather poll cadence and live `/api/health`, `/api/weather` requests.
+- `doctor.py` adds RRF-5, unified core, Context Bridge, and 6-theme checks: `OK (1 warning)`.

@@ -32,7 +32,7 @@ iron-jarvis stop
 
 ### Android APK — JARVIS Deck
 
-`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.0.1, ~105 KB, pure
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.2.0, 111,308 bytes / 108.7 KiB, pure
 framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
 provides an MCU-style deterministic FSM core (`JarvisFsm`) with watchdog + telemetry, a
 cinematic Mark VII / Mark LV arc-reactor HUD (`McuHudView`) with audio-reactive spectrum
@@ -46,7 +46,7 @@ and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-3.0.1.apk
+# signed APK: dist/JarvisDeck-3.2.0.apk
 ```
 
 Streaming SSE chat + STOP/barge-in (`/api/chat/stream`, `/api/stop`), interactive T2/T3
@@ -196,7 +196,7 @@ it in a `finally` block; audio is never logged or retained. Audio larger than
   `omniroute health` or `curl http://127.0.0.1:20128/api/health`. The gateway process is
   outside PRoot, so the HUD cannot restart it itself.
 - **Hex binary/model are pre-provisioned:** `scripts/install.sh` rewrites the wrapper and
-  links configs, but does not download Hex or its 731 MB model. If `runtime/hex/` is
+  links configs, but does not download Hex or its 731,357,568-byte (~697.4 MiB) model. If `runtime/hex/` is
   missing, restore the verified signed Hex `3.9.1` binary and model first; `doctor`
   checks the CLI, model checksum, and STT endpoint.
 - **Wake-watch mic feed** remains metadata-only by design: `/api/voice/wake-watch/feed-audio`

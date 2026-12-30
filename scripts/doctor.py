@@ -95,6 +95,10 @@ def main() -> int:
         ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
     except Exception as e:
         ok &= check(False, "Thinking Orbs bundle served", str(e))
+    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.2.0.apk"
+    if apk.is_file():
+        sz = apk.stat().st_size
+        ok &= check(sz == 111308, "APK exact size", f"{sz:,} bytes ({sz / 1024:.1f} KiB)")
     try:
         mem = json.loads(urllib.request.urlopen(base + "/api/memory", timeout=3).read())
         skl = json.loads(urllib.request.urlopen(base + "/api/skills", timeout=3).read())
@@ -133,8 +137,14 @@ def main() -> int:
         cyber = json.loads(urllib.request.urlopen(base + "/api/cyber/scan", timeout=4).read())
         smap = json.loads(urllib.request.urlopen(base + "/api/stack/map", timeout=4).read())
         owners = set((smap.get("canonical_owners") or {}).keys())
-        ok &= check(idx.get("ok") is True and len(idx.get("hits", [])) > 0,
-                    "V3Code-inspired hybrid index", f"{idx.get('files', 0)} files indexed")
+        ok &= check(idx.get("ok") is True and idx.get("engine") == "rrf-5" and len(idx.get("hits", [])) > 0,
+                    "V3Code-inspired RRF-5 hybrid index", f"{idx.get('files', 0)} files indexed, 5 signals")
+        smap = json.loads(urllib.request.urlopen(base + "/api/stack/map", timeout=3).read())
+        ok &= check("ULTRON" in str(smap.get("identity", "")) and smap.get("policy", {}).get("unified_core") is True,
+                    "J.A.R.V.I.S. // ULTRON unified core", str(smap.get("identity", "")))
+        ctx = json.loads(urllib.request.urlopen(base + "/api/context?q=call_gateway_stream", timeout=4).read())
+        ok &= check(len(ctx.get("context_bridge", [])) > 0,
+                    "V3Code-inspired Context Bridge", f"{len(ctx.get('context_bridge', []))} real signatures")
         ok &= check(cyber.get("clean") is True, "cyber protection scan",
                     f"{cyber.get('scanned_files', 0)} files, 0 findings")
         ok &= check({"V3Code-inspired", "iCode", "Termux", "APK", "Hex STT"}.issubset(owners),
@@ -143,6 +153,11 @@ def main() -> int:
         ok &= check("mcu-reactor-frame" in hud_html and "mcu-theme" in hud_html
                     and "mcu-particles" in hud_html and "mcu-dock" in hud_html,
                     "MCU particle HUD skin", "particle orb + theme toggle + mic dock")
+        hud_css = urllib.request.urlopen(base + "/ui/hud.css?v=2.0.0", timeout=3).read().decode("utf-8", "replace")
+        themes = ["mk7", "mklv", "crimson", "emerald", "arctic", "violet"]
+        ok &= check(all(f'data-mcu-theme="{t}"' in hud_css for t in themes)
+                    and "mcu-powersave" in hud_css and "mcu-boot" in hud_css,
+                    "6-theme HUD + power-save + cinematic boot", ", ".join(themes))
         wx = json.loads(urllib.request.urlopen(base + "/api/weather", timeout=6).read())
         ok &= check("provider" in wx and "location" in wx, "Desk weather endpoint",
                     f"{wx.get('temperature_c', 'offline')}°C · {wx.get('condition', wx.get('error', '—'))}")

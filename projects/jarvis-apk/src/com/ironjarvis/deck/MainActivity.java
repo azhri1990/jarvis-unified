@@ -189,7 +189,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. // ULTRON Unified Core v3.1.0");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. // ULTRON Unified Core v3.2.0 · 6 themes");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();
@@ -614,7 +614,7 @@ public class MainActivity extends Activity implements
         if (voicePanel != null) voicePanel.getOrb().setTheme(t);
         if (hud != null) hud.applyTheme();
         updateSystemPanel();
-        UiKit.toast(this, "HUD theme: " + ("mklv".equals(t) ? "Mark LV (gold)" : "Mark VII (cyan)"));
+        UiKit.toast(this, "HUD theme: " + t.toUpperCase());
     }
 
     @Override
@@ -682,7 +682,7 @@ public class MainActivity extends Activity implements
             case "refresh": refreshHealth(); refreshStatus(); fsm.checkWatchdog(); break;
             case "selfheal": runSelfHeal(); break;
             case "mcu-reset": fsm.reset(); UiKit.toast(this, "MCU core reset"); break;
-            case "theme": prefs.setTheme("mk7".equals(prefs.theme()) ? "mklv" : "mk7"); applyMcuTheme(); break;
+            case "theme": prefs.setTheme(prefs.nextTheme()); applyMcuTheme(); break;
             case "memory": showMemoryDialog(); break;
             case "skills": showSkillForgeDialog(); break;
             case "focus": setFocusMode(!focusMode, true); break;
@@ -1100,7 +1100,7 @@ public class MainActivity extends Activity implements
                     showTextDialog("MCU telemetry", fsm.telemetry().toJson(appVersion()) + "\n-- trace --\n" + fsm.snapshot().trace);
                     break;
                 case "theme":
-                    prefs.setTheme("mk7".equals(prefs.theme()) ? "mklv" : "mk7");
+                    prefs.setTheme(prefs.nextTheme());
                     applyMcuTheme();
                     break;
                 case "memory":

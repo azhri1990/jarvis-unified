@@ -18,6 +18,17 @@ jarvis-banner() {
 EOF
   echo "  HUD   $IRON_JARVIS_URL        GW $OMNIROUTE_URL"
 }
+jarvis-boot() {
+  echo "  ◉  J.A.R.V.I.S. // ULTRON · UNIFIED CORE BOOT CHECK"
+  local hud gw br
+  hud="$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "$IRON_JARVIS_URL/api/version" || true)"
+  gw="$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "$OMNIROUTE_URL/api/health" || true)"
+  br="$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8788/bridge/health' || true)"
+  echo "  HUD :8099        ${hud:-000}"
+  echo "  OmniRoute :20128 ${gw:-000}"
+  echo "  Termux bridge    ${br:-000}"
+  echo "  Recovery: bash /sdcard/Download/termux-config/jarvis_recover.sh"
+}
 jarvis-status() { curl -s --max-time 3 "$IRON_JARVIS_URL/api/health" | python3 -m json.tool; }
 jarvis-wake()   { curl -s --max-time 3 -X POST "$IRON_JARVIS_URL/api/voice/wake" -H 'Content-Type: application/json' -d '{}'; echo; }
 jarvis-start()  { jarvis-banner; iron-jarvis start; }

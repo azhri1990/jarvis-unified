@@ -1471,6 +1471,7 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True, "query": q,
                     "mode": "V3Code-inspired hybrid retrieval (TF-IDF + lexical + path bonus)",
                     "index_hits": hits, "pinned_memories": memories,
+                    "context_bridge": mcu_core.context_symbols(ROOT, q, 10),
                     "stack": {k: v.get("state") for k, v in svc.items()},
                     "orb": orb_payload(),
                 })

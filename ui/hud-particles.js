@@ -4,6 +4,10 @@
 const PALETTES = {
   mk7: { dot: [92, 214, 255], rim: [142, 108, 255], glow: [63, 216, 255], core: [220, 248, 255] },
   mklv: { dot: [255, 200, 96], rim: [63, 216, 255], glow: [255, 195, 77], core: [255, 246, 220] },
+  crimson: { dot: [255, 92, 112], rim: [255, 185, 77], glow: [255, 59, 92], core: [255, 224, 224] },
+  emerald: { dot: [72, 236, 168], rim: [63, 216, 255], glow: [46, 229, 157], core: [220, 255, 240] },
+  arctic: { dot: [190, 232, 255], rim: [92, 150, 255], glow: [130, 200, 255], core: [250, 253, 255] },
+  violet: { dot: [186, 132, 255], rim: [92, 214, 255], glow: [158, 108, 255], core: [242, 230, 255] },
 };
 
 export function initParticleOrb(canvas, getTheme, getState) {
@@ -39,6 +43,7 @@ export function initParticleOrb(canvas, getTheme, getState) {
   let w = 0, h = 0, dpr = 1;
   let yaw = 0, pitch = 0.22;
   let raf = 0;
+  let powersave = false;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function resize() {
@@ -176,9 +181,11 @@ export function initParticleOrb(canvas, getTheme, getState) {
   let last = 0;
   function frame(ms) {
     if (document.hidden) { raf = requestAnimationFrame(frame); return; }
+    const interval = powersave ? 90 : 0;
+    if (interval && ms - last < interval) { raf = requestAnimationFrame(frame); return; }
     const dt = Math.min(0.06, (ms - last) / 1000 || 0.016);
     last = ms;
-    if (!reduce) {
+    if (!reduce && !powersave) {
       const state = (getState() || "idle").toLowerCase();
       const speed = state === "working" || state === "thinking" ? 0.55 : 0.28;
       yaw += dt * speed;
@@ -188,5 +195,8 @@ export function initParticleOrb(canvas, getTheme, getState) {
     raf = reduce ? 0 : requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
-  return () => { cancelAnimationFrame(raf); if (ro) ro.disconnect(); };
+  return {
+    setPaused(p) { powersave = !!p; if (powersave) draw(performance.now() / 1000); },
+    destroy() { cancelAnimationFrame(raf); if (ro) ro.disconnect(); },
+  };
 }

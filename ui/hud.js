@@ -572,18 +572,42 @@ function boot() {
 boot();
 
 // ── MCU / Mark VII · Mark LV tactical layer ────────────────────────────
-let mcuTheme = localStorage.getItem("jarvis_mcu_theme") === "mklv" ? "mklv" : "mk7";
+const MCU_THEMES = ["mk7", "mklv", "crimson", "emerald", "arctic", "violet"];
+const THEME_LABELS = { mk7: "MK VII", mklv: "MK LV", crimson: "CRIMSON", emerald: "EMERALD", arctic: "ARCTIC", violet: "VIOLET" };
+let mcuTheme = MCU_THEMES.includes(localStorage.getItem("jarvis_mcu_theme")) ? localStorage.getItem("jarvis_mcu_theme") : "mk7";
+let orbControl = null;
+let powersave = localStorage.getItem("jarvis_hud_powersave", "0") === "1";
 
 function applyMcuTheme(t) {
-  mcuTheme = t === "mklv" ? "mklv" : "mk7";
+  mcuTheme = MCU_THEMES.includes(t) ? t : "mk7";
   document.documentElement.setAttribute("data-mcu-theme", mcuTheme);
   localStorage.setItem("jarvis_mcu_theme", mcuTheme);
   const btn = $("#mcu-theme");
-  if (btn) btn.textContent = mcuTheme === "mklv" ? "MK LV" : "MK VII";
-  try { window.JarvisNative?.setMcuTheme?.(mcuTheme); } catch (_) {}
+  if (btn) btn.textContent = THEME_LABELS[mcuTheme];
+  // APK McuHudView maps warm palettes to MK LV, cool palettes to MK VII.
+  const apkTheme = (mcuTheme === "mklv" || mcuTheme === "crimson") ? "mklv" : "mk7";
+  try { window.JarvisNative?.setMcuTheme?.(apkTheme); } catch (_) {}
+}
+function applyPowersave(on) {
+  powersave = !!on;
+  document.body.classList.toggle("mcu-powersave", powersave);
+  localStorage.setItem("jarvis_hud_powersave", powersave ? "1" : "0");
+  try { orbControl?.setPaused?.(powersave); } catch (_) {}
+}
+function mcuBoot() {
+  document.body.classList.remove("mcu-boot");
+  void document.body.offsetWidth;
+  document.body.classList.add("mcu-boot");
+  setTimeout(() => document.body.classList.remove("mcu-boot"), 1400);
+  const d = $("#orb-detail");
+  if (d) d.textContent = "Systems online. Good " + (new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening") + ", sir.";
 }
 applyMcuTheme(mcuTheme);
-$("#mcu-theme")?.addEventListener("click", () => applyMcuTheme(mcuTheme === "mk7" ? "mklv" : "mk7"));
+applyPowersave(powersave);
+$("#mcu-theme")?.addEventListener("click", () => applyMcuTheme(MCU_THEMES[(MCU_THEMES.indexOf(mcuTheme) + 1) % MCU_THEMES.length]));
+document.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() === "b" && !/input|textarea/i.test(document.activeElement?.tagName || "")) mcuBoot();
+});
 
 function mcuSet(id, text) {
   const el = document.getElementById(id);
@@ -632,7 +656,9 @@ async function mcuAction(action) {
   const pill = $("#mcu-mode-pill");
   if (pill) pill.textContent = action.toUpperCase();
   try {
-    if (action === "theme") { applyMcuTheme(mcuTheme === "mk7" ? "mklv" : "mk7"); return; }
+    if (action === "theme") { applyMcuTheme(MCU_THEMES[(MCU_THEMES.indexOf(mcuTheme) + 1) % MCU_THEMES.length]); return mcuDrawer("HUD THEME", "Palette: " + THEME_LABELS[mcuTheme]); }
+    if (action === "powersave") { applyPowersave(!powersave); return mcuDrawer("POWER SAVE", powersave ? "ON · canvas throttled ~11 fps, scanlines off" : "OFF · full particle animation"); }
+    if (action === "boot") { mcuBoot(); return mcuDrawer("CINEMATIC BOOT", "Systems online, sir. Press B to replay."); }
     if (action === "focus") {
       const cur = (window.JarvisNative?.isFocusMode?.()) ? false : true;
       window.JarvisNative?.setFocusMode?.(cur);
@@ -713,7 +739,8 @@ async function mcuAction(action) {
 $$("[data-mcu]").forEach(btn => btn.addEventListener("click", () => mcuAction(btn.dataset.mcu)));
 
 // ── Particle constellation orb + Desk weather + tactical rails ─────────
-initParticleOrb($("#mcu-particles"), () => mcuTheme, () => mcuState);
+orbControl = initParticleOrb($("#mcu-particles"), () => mcuTheme, () => mcuState);
+try { orbControl?.setPaused?.(powersave); } catch (_) {}
 
 function wxIcon(code) {
   if (code === 0 || code === 1) return "☀";

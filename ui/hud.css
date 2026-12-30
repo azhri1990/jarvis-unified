@@ -438,6 +438,12 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--cyan-soft); }
 }
 
 /* ── MCU / Mark VII · Mark LV cinematic HUD skin ─────────────────────── */
+:root[data-mcu-theme="mk7"] {
+  --cyan: #3fd8ff;
+  --cyan-soft: #9be8ff;
+  --gold: #f5b942;
+  --line: rgba(80, 200, 255, 0.22);
+}
 :root[data-mcu-theme="mklv"] {
   --cyan: #ffc34d;
   --cyan-soft: #ffe6ad;
@@ -557,8 +563,26 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--cyan-soft); }
   font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
   color: var(--cyan-soft); white-space: pre-wrap; word-break: break-word;
 }
+:root[data-mcu-theme="crimson"] { --cyan: #ff5c70; --cyan-soft: #ffe0e0; --gold: #ffb94d; --line: rgba(255,92,112,.30); }
+:root[data-mcu-theme="emerald"] { --cyan: #48ecaa; --cyan-soft: #d8fff0; --gold: #3fd8ff; --line: rgba(72,236,170,.28); }
+:root[data-mcu-theme="arctic"]  { --cyan: #bee8ff; --cyan-soft: #fafcff; --gold: #5c96ff; --line: rgba(190,232,255,.32); }
+:root[data-mcu-theme="violet"]  { --cyan: #ba84ff; --cyan-soft: #f2e6ff; --gold: #3fd8ff; --line: rgba(186,132,255,.28); }
+
+body.mcu-powersave .mcu-reactor-frame > i,
+body.mcu-powersave .brand-mark { animation: none !important; }
+body.mcu-powersave .scanline { display: none; }
+body.mcu-boot .panel, body.mcu-boot .mcu-block {
+  animation: mcu-flicker 1.2s steps(6, end) both;
+}
+@keyframes mcu-flicker {
+  0% { opacity: 0; transform: translateY(4px); }
+  25% { opacity: .4; }
+  50% { opacity: .15; }
+  75% { opacity: .8; }
+  100% { opacity: 1; transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .brand-mark, .mcu-reactor-frame > i { animation: none; }
+  .brand-mark, .mcu-reactor-frame > i, body.mcu-boot .panel, body.mcu-boot .mcu-block { animation: none; }
 }
 
 /* ── MCU 3-column constellation layout (reference HUD) ───────────────── */

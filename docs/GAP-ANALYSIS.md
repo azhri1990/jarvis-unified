@@ -20,7 +20,7 @@ comparison only; no code or assets copied from any referenced project).
 
 ## What we already have (verified)
 
-- **One canonical owner per function**, stdlib-only `server.py` on `:8099`, ~101 KB pure
+- **One canonical owner per function**, stdlib-only `server.py` on `:8099`, 111,308-byte (108.7 KiB) v3.2.0 pure
   framework Java APK `com.ironjarvis.deck` v2.1.0, no duplicate servers, sessions, repos,
   or credentials; 4/4 bridge symlinks deduped; `doctor.py` = OK (1 warning).
 - **MCU HUD**: 3D Fibonacci-sphere particle constellation orb (280 dots, violet rim,
@@ -77,7 +77,7 @@ until the Termux host restarts it with `bash /sdcard/Download/termux-config/jarv
 | Textual TUI dashboard (Termux-TUI style) | Low | We have `iron-jarvis status/doctor/chat` CLI + MCU banner |
 
 ### 5. Where we are stronger
-Zero telemetry, ~101 KB APK, stdlib server, single canonical owner per function, no
+Zero telemetry, 111,308-byte (108.7 KiB) APK, stdlib server, single canonical owner per function, no
 duplicate agents/DBs/credentials, local checksum-verified STT, secret guardrails,
 clipboard never read, wake-audio metadata-only, deterministic offline fast-path,
 review-before-save Evo, and `doctor.py` end-to-end verification.

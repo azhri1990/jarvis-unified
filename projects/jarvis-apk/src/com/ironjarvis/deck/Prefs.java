@@ -94,13 +94,30 @@ public final class Prefs {
         sp.edit().putBoolean(KEY_KEEP_AWAKE, v).apply();
     }
 
-    /** Live HUD theme: "mk7" (cyan arc reactor) or "mklv" (gold/amber Mark LV). */
+    public static final String[] THEMES = {"mk7", "mklv", "crimson", "emerald", "arctic", "violet"};
+
+    /** Live HUD theme: 6 MCU palettes matching ui/hud.css. */
     public String theme() {
-        return "mklv".equals(sp.getString(KEY_THEME, "mk7")) ? "mklv" : "mk7";
+        String t = sp.getString(KEY_THEME, "mk7");
+        for (String cand : THEMES) if (cand.equals(t)) return t;
+        return "mk7";
+    }
+
+    public String nextTheme() {
+        String cur = theme();
+        for (int i = 0; i < THEMES.length; i++) {
+            if (THEMES[i].equals(cur)) return THEMES[(i + 1) % THEMES.length];
+        }
+        return THEMES[0];
     }
 
     public void setTheme(String theme) {
-        sp.edit().putString(KEY_THEME, "mklv".equals(theme) ? "mklv" : "mk7").apply();
+        for (String cand : THEMES) {
+            if (cand.equals(theme)) {
+                sp.edit().putString(KEY_THEME, cand).apply();
+                return;
+            }
+        }
     }
 
     public boolean focusMode() {

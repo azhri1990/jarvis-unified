@@ -43,7 +43,7 @@ public final class SystemPanel {
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         root.addView(title, bottomMargin(8));
 
-        versionLine = UiKit.tv(ctx, "J.A.R.V.I.S. // ULTRON · Unified Core v3.1.0", 12.5f, UiKit.col(ctx, R.color.muted));
+        versionLine = UiKit.tv(ctx, "J.A.R.V.I.S. // ULTRON · Unified Core v3.2.0", 12.5f, UiKit.col(ctx, R.color.muted));
         root.addView(versionLine, bottomMargin(8));
 
         LinearLayout diagCard = card("Diagnostics");
@@ -135,7 +135,7 @@ public final class SystemPanel {
 
     public void update(String diagnosticsJson, String savedServersJson, String lastHealthJson,
                        String mcuTelemetry, String theme, String metrics, boolean focusOn) {
-        themeButton.setText("Theme: " + ("mklv".equals(theme) ? "MK LV" : "MK VII"));
+        themeButton.setText("Theme: " + (theme == null ? "MK VII" : theme.toUpperCase()));
         focusButton.setText("Focus mode: " + (focusOn ? "ON" : "OFF"));
         metricsText.setText(metrics == null || metrics.length() == 0 ? "Sampling…" : metrics);
         diagText.setText(diagnosticsJson == null || diagnosticsJson.length() == 0 ? "No diagnostics yet." : diagnosticsJson);
