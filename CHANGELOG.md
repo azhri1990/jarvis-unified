@@ -490,12 +490,17 @@
 - APK v3.7.0 (versionCode 15, 107,212 bytes / 104.7 KiB) built and signature-verified.
 - Fixed HUD `hud.js` module abort (`stopBtnHandlerAttached` undeclared) so the WebView HUD
   now actually runs its weather/AQI/telemetry/service-matrix renderers; added opt-in tap
-  actions on CALL (`READ_PHONE_STATE` request) and MESSAGES/NOTIFICATIONS (notification
-  listener settings), plus `/proc/loadavg` CPU fallback.
+  actions on CALL (dialer handoff; no `READ_PHONE_STATE` permission) and
+  MESSAGES/NOTIFICATIONS (opt-in notification listener settings), plus `/proc/loadavg`
+  and reflective `Os.getloadavg()` CPU fallbacks.
 - APK v3.8.0 (versionCode 16, 111,308 bytes / 108.7 KiB) built and signature-verified.
 - APK v3.8.1 (versionCode 17, 111,308 bytes / 108.7 KiB): hardened `DeviceReport.sampleCpu()`
   so `/proc/loadavg` fallback always runs and feeds the home CPU tile.
 - APK v3.8.2 (versionCode 18, 111,308 bytes / 108.7 KiB): NaN-safe CPU sampling fallback.
+- APK v3.8.3–v3.8.6 (versionCode 19–22, 111,308 bytes / 108.7 KiB): on-demand CPU sampling,
+  no `READ_PHONE_STATE` permission (CALL tile hands off to dialer; no call numbers or
+  notification bodies read), reflective `Os.getloadavg()`, sysfs clock, and honest CPU
+  architecture/core fallback (`ARM64·8c`) when the device blocks `/proc` load/clock reads.
 - Deduplication pass: one canonical APK (`JarvisDeck-3.8.2.apk`) and one HEAD bundle in
   `Download/`; removed stale APK/bundle copies, OmniRoute install staging dirs and duplicate
   `.env` template; `/api/stack/map` now lists `Harness2` and `OmniRoute CLI` as canonical

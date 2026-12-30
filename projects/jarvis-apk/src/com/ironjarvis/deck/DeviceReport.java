@@ -70,6 +70,19 @@ public final class DeviceReport {
             } catch (Exception ignored) {
             }
         }
+        if (!(cpuPct >= 0f)) {
+            try {
+                Object load = Class.forName("android.system.Os")
+                    .getMethod("getloadavg").invoke(null);
+                if (load instanceof double[]) {
+                    double[] arr = (double[]) load;
+                    int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+                    float loadPct = (float) (100.0 * arr[0] / cores);
+                    if (Float.isFinite(loadPct)) cpuPct = Math.max(0f, Math.min(100f, loadPct));
+                }
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     public String toJson(String version, boolean online, long latencyMs, String mcuState,
@@ -85,6 +98,9 @@ public final class DeviceReport {
             o.put("display_hz", Math.round(refreshHz));
             o.put("orb_fps", Math.round(orbFps));
             o.put("cpu_pct", cpuPct >= 0f && Float.isFinite(cpuPct) ? Math.round(cpuPct * 10) / 10f : JSONObject.NULL);
+            o.put("cpu_cores", Runtime.getRuntime().availableProcessors());
+            o.put("cpu_mhz", cpuMhz());
+            o.put("cpu_arch", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : Build.CPU_ABI);
             o.put("battery_pct", batteryPct());
             o.put("temp_c", batteryTempC());
             o.put("ram_free_mb", ramFreeMb());
@@ -180,6 +196,7 @@ public final class DeviceReport {
     /** Compact home-tab device telemetry: counts and levels only, never message/call content. */
     public String telemetryJson() {
         try {
+            sampleCpu();
             JSONObject o = new JSONObject();
             o.put("call_state", callState());
             o.put("call_active", "OFFHOOK".equals(callState()) || "RINGING".equals(callState()));
@@ -230,6 +247,16 @@ public final class DeviceReport {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** Live CPU clock in MHz from world-readable sysfs; -1 when unavailable. */
+    private int cpuMhz() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"))) {
+            String line = r.readLine();
+            if (line != null) return (int) (Long.parseLong(line.trim()) / 1000L);
+        } catch (Exception ignored) {
+        }
+        return -1;
     }
 
     /** Qualcomm KGSL GPU busy percentage when world-readable; null otherwise (honest, no synthesis). */

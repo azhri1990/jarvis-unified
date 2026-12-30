@@ -831,14 +831,16 @@ async function refreshDeviceTelemetry() {
     : `${Math.round(d.battery_pct)}%${d.battery_charging ? " ⚡" : ""}`);
   set("#dev-ram", d.ram_used_mb != null && d.ram_total_mb != null
     ? `${fmtMb(d.ram_used_mb)}/${fmtMb(d.ram_total_mb)}` : fmtMb(d.ram_free_mb));
-  set("#dev-cpu", fmtPct(d.cpu_pct));
+  set("#dev-cpu", d.cpu_pct != null ? fmtPct(d.cpu_pct)
+    : (d.cpu_mhz > 0 ? `${(d.cpu_mhz / 1000).toFixed(1)}G·${d.cpu_cores || "?"}c`
+      : `${String(d.cpu_arch || "CPU").replace(/^arm64-v8a$/, "ARM64")}·${d.cpu_cores || "?"}c`));
   set("#dev-gpu", d.gpu_busy_pct != null ? fmtPct(d.gpu_busy_pct) : (d.gpu_name || "—"));
   set("#dev-mem", d.heap_used_mb != null ? fmtMb(d.heap_used_mb) : fmtMb(d.storage_free_mb));
 }
 refreshDeviceTelemetry();
 setInterval(refreshDeviceTelemetry, 5000);
 $("#dev-call")?.addEventListener("click", () => {
-  try { window.JarvisNative?.requestCallPermission?.(); } catch (_) {}
+  try { window.JarvisNative?.openDialer?.(); } catch (_) {}
 });
 for (const id of ["#dev-msg", "#dev-notif"]) {
   $(id)?.addEventListener("click", () => {

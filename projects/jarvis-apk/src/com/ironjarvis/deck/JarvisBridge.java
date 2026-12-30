@@ -44,7 +44,7 @@ public final class JarvisBridge {
         void bridgeSetTtsLanguage(String tag);
         void bridgeToggleChrome();
         boolean bridgeIsChromeVisible();
-        void bridgeRequestCallPermission();
+        void bridgeOpenDialer();
         void bridgeOpenNotificationSettings();
         void bridgeResetMcu();
         void bridgeSetMcuTheme(String theme);
@@ -277,8 +277,8 @@ public final class JarvisBridge {
     }
 
     @JavascriptInterface
-    public void requestCallPermission() {
-        try { host.bridgeRequestCallPermission(); } catch (Exception ignored) {}
+    public void openDialer() {
+        try { host.bridgeOpenDialer(); } catch (Exception ignored) {}
     }
 
     @JavascriptInterface

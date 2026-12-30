@@ -14,6 +14,7 @@ import concurrent.futures
 import glob
 import json
 import os
+import platform
 import re
 import shutil
 import socket
@@ -816,7 +817,9 @@ def host_telemetry_payload() -> dict:
         "ok": True, "source": "host", "call_state": "n/a", "call_active": False,
         "message_notifications": None, "notification_count": None, "notification_access": False,
         "battery_pct": None, "battery_charging": None,
-        "cpu_pct": None, "ram_free_mb": None, "ram_total_mb": None, "ram_used_mb": None,
+        "cpu_pct": None, "cpu_cores": os.cpu_count() or 1, "cpu_mhz": None,
+        "cpu_arch": platform.machine(),
+        "ram_free_mb": None, "ram_total_mb": None, "ram_used_mb": None,
         "gpu_busy_pct": None, "gpu_name": None,
         "heap_used_mb": None, "heap_max_mb": None,
         "storage_free_mb": None, "storage_total_mb": None,
@@ -833,6 +836,11 @@ def host_telemetry_payload() -> dict:
                 _CPU_SAMPLE["pct"] = round(max(0.0, min(100.0, 100.0 * (1 - di / dt))), 1)
         _CPU_SAMPLE.update({"at": now, "total": tot, "idle": idle})
         out["cpu_pct"] = _CPU_SAMPLE["pct"]
+    except Exception:
+        pass
+    try:
+        mhz = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").read_text().strip()
+        out["cpu_mhz"] = round(int(mhz) / 1000)
     except Exception:
         pass
     try:

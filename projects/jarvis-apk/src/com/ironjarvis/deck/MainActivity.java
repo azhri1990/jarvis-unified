@@ -62,7 +62,6 @@ public class MainActivity extends Activity implements
     private static final int TAB_DECK = 0, TAB_CHAT = 1, TAB_VOICE = 2, TAB_SYSTEM = 3;
     private static final String[] TAB_NAMES = {"Deck", "Chat", "Voice", "System"};
     private static final int REQ_MIC_PERMISSION = 2001;
-    private static final int REQ_PHONE_PERMISSION = 2003;
     private static final int REQ_FILE_CHOOSER = 2002;
     private static final String START_CMD = "cd /workspace/iron-jarvis && ./bin/iron-jarvis start";
     private static final String CHANNEL_ID = "jarvis_deck";
@@ -194,7 +193,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. UNIFIED CORE v3.8.2 · device telemetry");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. UNIFIED CORE v3.8.6 · device telemetry");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();
@@ -285,8 +284,6 @@ public class MainActivity extends Activity implements
             voicePanel().setStatus("Microphone permission denied", "error");
             fsm.dispatch(JarvisFsm.Event.FAULT, "RECORD_AUDIO denied");
             UiKit.toast(this, "RECORD_AUDIO permission denied");
-        } else if (requestCode == REQ_PHONE_PERMISSION) {
-            if (hud != null) hud.reloadTelemetry();
         }
     }
 
@@ -1889,11 +1886,10 @@ public class MainActivity extends Activity implements
     }
     @Override public void bridgeToggleChrome() { ui.post(() -> setDeckChrome(!deckChromeVisible)); }
     @Override public boolean bridgeIsChromeVisible() { return deckChromeVisible; }
-    @Override public void bridgeRequestCallPermission() {
+    @Override public void bridgeOpenDialer() {
         ui.post(() -> {
-            if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, REQ_PHONE_PERMISSION);
-            } else if (hud != null) hud.reloadTelemetry();
+            try { startActivity(new Intent(Intent.ACTION_DIAL)); }
+            catch (Exception e) { UiKit.toast(this, "Dialer unavailable"); }
         });
     }
     @Override public void bridgeOpenNotificationSettings() {
