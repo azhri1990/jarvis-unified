@@ -159,3 +159,11 @@
 - Added canonical `voice` block to `config/stack.json` and voice wording to
   `agents/jarvis.md`, README, and docs so all user-facing text/spoken replies share one
   J.A.R.V.I.S. identity.
+
+### Skydive / Joyride (2026-12-30)
+
+- Searched GitHub for `skydive`: found `skydive-project/skydive` (Go network analyzer)
+  and the voice/screen agent family including `fundotinc/joyride` (stock Android Skydive
+  foreground prototype).
+- Installed local `joyride-v0.1.30.apk` and verified `inc.fun.joyride` v0.1.30 (31),
+  launcher `inc.fun.joyride.MainActivity`; documented in `docs/device-map.md`.

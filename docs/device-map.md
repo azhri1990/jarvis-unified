@@ -112,6 +112,17 @@ All 48 `.html` routes referenced in the APK's `classes.dex` return the unified H
 - Termux:Tasker is installed, but no Tasker main app is visible in the package catalog;
   visibility remains filtered by Android 11+ `<queries>` (not a complete system list).
 
+### Skydive / Joyride (2026-12-30)
+
+- GitHub search for `skydive` found two distinct families: the Go network analyzer
+  `skydive-project/skydive` (3.4k stars) and the newer voice-and-screen computer-use
+  agent family (`Anil-matcha/open-skydive`, `MiG-NJU/MiniSkydive`, `Valen-Team/open-skydive`,
+  `walidboulanouar/freefall`, `JuanQuenga/skydive-ios`, `fundotinc/joyride`).
+- `fundotinc/joyride` is described as “Skydive foreground prototype for stock Android”
+  (Kotlin, 1.1k stars). The local `joyride-v0.1.30.apk` (21 MB) was installed and
+  verified as `inc.fun.joyride` v0.1.30 (31), launcher `inc.fun.joyride.MainActivity`.
+  Onboarding screen is awaiting user interaction.
+
 ### Follow-ups
 
 1. Remove the duplicate Chrome OpenCode WebAPK manually (keep native `ai.opencode.mobilecode`).
