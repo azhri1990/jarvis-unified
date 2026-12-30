@@ -11,6 +11,9 @@ project installed in iCode.
 - **Agent runtime:** larpcode `:33429` (canonical) + OpenCode CLI/server `:39715`
 - **Phone / MCP plane:** iCode agentd `:33025`, iCode MCP `:33427`
 - **Local STT:** Hex `3.9.1` (signed Linux ARM64 CLI) with `Parakeet Unified English`
+- **Voice identity:** J.A.R.V.I.S. (`en-GB`, calm British male cadence); iCode Android
+  speech set to `en-GB` with `spoken_replies: InBubble`. Android's specific TTS voice
+  pack is user-only under `Settings › Accessibility › Text-to-Speech`.
 
 ## Quick start
 

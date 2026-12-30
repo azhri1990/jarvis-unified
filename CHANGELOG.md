@@ -150,3 +150,12 @@
   (`JARVIS_PTY_OK`, cleaned up); debug APK installed as `dev.icode.controlplane` v0.1.0.
   App did not stay in foreground during UI check; bridge later went unresponsive again.
 - Verified OpenCode v2.7.0 and larpcode v1.1.1 installed in PRoot.
+
+### Voice identity unification (2026-12-30)
+
+- Set iCode Android speech language to `en-GB` (`spoken_replies: InBubble`) as the closest
+  J.A.R.V.I.S. cadence; Android's TTS voice selection is user-only under
+  `Settings › Accessibility › Text-to-Speech` and cannot be changed by the assistant.
+- Added canonical `voice` block to `config/stack.json` and voice wording to
+  `agents/jarvis.md`, README, and docs so all user-facing text/spoken replies share one
+  J.A.R.V.I.S. identity.
