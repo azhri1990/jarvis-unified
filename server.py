@@ -1,0 +1,1120 @@
+#!/usr/bin/env python3
+"""Iron JARVIS unified local server (stdlib only).
+
+Serves the Iron Man HUD + Thinking Orbs UI and the APK-compatible API surface
+on 127.0.0.1:8099 by default. Proxies chat through the single canonical model
+gateway (OmniRoute) and reports health of the unified stack services.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import concurrent.futures
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+CONFIG_PATH = ROOT / "config" / "stack.json"
+CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+STATE_DIR = ROOT / "state"
+LOG_DIR = ROOT / "logs"
+STATE_DIR.mkdir(parents=True, exist_ok=True)
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+SERVER_NAME = CONFIG.get("name", "iron-jarvis")
+SERVER_VERSION = CONFIG.get("version", "1.0.0")
+START_TIME = time.time()
+
+STATE_LOCK = threading.Lock()
+STT_LOCK = threading.Lock()
+STATE = {
+    "state": "idle",
+    "detail": "HUD online, awaiting input",
+    "updated": time.time(),
+    "history": [],
+}
+WAKE = {
+    "enabled": True,
+    "listening": False,
+    "wake_word": "jarvis",
+    "chunks": 0,
+    "bytes": 0,
+    "last_feed_at": 0.0,
+    "last_wake_at": 0.0,
+    "last_feed_code": None,
+}
+CHAT_HISTORY: list[dict] = []
+CHAT_LOCK = threading.Lock()
+
+_PROBE_CACHE: dict = {"at": 0.0, "data": None}
+_PROBE_LOCK = threading.Lock()
+_SELFHEAL_LAST: dict = {}
+
+ORB_MAP = CONFIG.get("orb_map", {})
+ORB_VARIANTS = CONFIG.get("orb_variants", {})
+VALID_STATES = set(ORB_MAP.keys())
+
+
+def now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _load_orb_state() -> None:
+    p = STATE_DIR / "orb-state.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(d, dict) and d.get("state") in VALID_STATES:
+            with STATE_LOCK:
+                STATE["state"] = d["state"]
+                STATE["detail"] = str(d.get("detail", STATE["detail"]))
+                STATE["updated"] = float(d.get("updated", STATE["updated"]))
+    except Exception:
+        pass
+
+
+def _save_orb_state() -> None:
+    p = STATE_DIR / "orb-state.json"
+    try:
+        with STATE_LOCK:
+            data = {
+                "state": STATE["state"],
+                "detail": STATE["detail"],
+                "updated": STATE["updated"],
+            }
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(p)
+    except Exception:
+        pass
+
+
+def orb_payload() -> dict:
+    with STATE_LOCK:
+        state = STATE["state"]
+        detail = STATE["detail"]
+        updated = STATE["updated"]
+        history = list(STATE["history"][-20:])
+    orb_state = ORB_MAP.get(state, "idle")
+    variant = ORB_VARIANTS.get(orb_state) or ORB_VARIANTS.get(state) or "default"
+    return {
+        "state": state,
+        "orb_state": orb_state,
+        "variant": variant,
+        "detail": detail,
+        "updated": updated,
+        "updated_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(updated)),
+        "history": history,
+    }
+
+
+def set_orb_state(state: str, detail: str, source: str = "api") -> bool:
+    if state not in VALID_STATES:
+        return False
+    t = time.time()
+    with STATE_LOCK:
+        STATE["history"].append({"state": state, "detail": detail, "at": t, "source": source})
+        STATE["history"] = STATE["history"][-50:]
+        STATE["state"] = state
+        STATE["detail"] = detail
+        STATE["updated"] = t
+    _save_orb_state()
+    return True
+
+
+def parse_url(url: str):
+    u = urllib.parse.urlparse(url)
+    host = u.hostname or "127.0.0.1"
+    port = u.port or (443 if u.scheme == "https" else 80)
+    return host, port
+
+
+def tcp_probe(url: str, timeout: float = 0.35) -> bool:
+    try:
+        host, port = parse_url(url)
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def http_probe(url: str, timeout: float = 2.0):
+    """Return (responsive, status_code, error, latency_ms). Any HTTP status counts as responsive."""
+    t0 = time.time()
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": f"{SERVER_NAME}/{SERVER_VERSION}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            code = getattr(r, "status", 200)
+            r.read(256)
+            return True, code, None, round((time.time() - t0) * 1000, 1)
+    except urllib.error.HTTPError as e:
+        try:
+            e.read(256)
+        except Exception:
+            pass
+        return True, e.code, None, round((time.time() - t0) * 1000, 1)
+    except Exception as e:
+        return False, None, type(e).__name__ + ": " + str(e)[:120], round((time.time() - t0) * 1000, 1)
+
+
+def probe_one(name: str, svc: dict) -> dict:
+    url = svc.get("url", "")
+    listening = tcp_probe(url)
+    result = {
+        "name": name,
+        "url": url,
+        "role": svc.get("role", ""),
+        "listening": listening,
+        "responsive": False,
+        "status_code": None,
+        "latency_ms": None,
+        "error": None,
+        "state": "down",
+    }
+    if not listening:
+        result["error"] = "no listener"
+        return result
+    health_path = svc.get("health_path")
+    if not health_path:
+        result["responsive"] = True
+        result["state"] = "ok"
+        return result
+    ok, code, err, ms = http_probe(url.rstrip("/") + health_path)
+    result["responsive"] = ok
+    result["status_code"] = code
+    result["latency_ms"] = ms
+    result["error"] = err
+    if not ok:
+        result["state"] = "unresponsive"
+    elif code is not None and 200 <= code < 400:
+        result["state"] = "ok"
+    elif code in (401, 403):
+        result["state"] = "auth-required"
+    else:
+        result["state"] = "degraded"
+    return result
+
+
+def probe_services(force: bool = False, max_age: float = 4.0) -> dict:
+    with _PROBE_LOCK:
+        cached = _PROBE_CACHE["data"]
+        age = time.time() - _PROBE_CACHE["at"]
+        if cached is not None and not force and age < max_age:
+            return json.loads(json.dumps(cached))
+    services = CONFIG.get("services", {})
+    results = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(services))) as ex:
+        futs = {ex.submit(probe_one, name, svc): name for name, svc in services.items()}
+        for fut in concurrent.futures.as_completed(futs):
+            name = futs[fut]
+            try:
+                results[name] = fut.result()
+            except Exception as e:
+                results[name] = {"name": name, "state": "error", "error": str(e)[:120]}
+    ordered = {name: results.get(name, {"name": name, "state": "error"}) for name in services}
+    with _PROBE_LOCK:
+        _PROBE_CACHE["at"] = time.time()
+        _PROBE_CACHE["data"] = ordered
+    return json.loads(json.dumps(ordered))
+
+
+def health_payload(force: bool = False) -> dict:
+    services = probe_services(force=force)
+    issues = []
+    for name, s in services.items():
+        if s.get("state") not in ("ok", "auth-required"):
+            issues.append({
+                "service": name,
+                "state": s.get("state"),
+                "detail": s.get("error") or f"HTTP {s.get('status_code')}",
+                "url": s.get("url"),
+            })
+    return {
+        "ok": True,
+        "degraded": bool(issues),
+        "name": SERVER_NAME,
+        "version": SERVER_VERSION,
+        "time": now_iso(),
+        "uptime_s": round(time.time() - START_TIME, 1),
+        "orb": orb_payload(),
+        "voice": voice_payload(),
+        "services": services,
+        "issues": issues,
+        "endpoints": {
+            "hud": "/",
+            "health": "/api/health",
+            "chat": "/api/chat",
+            "state": "/api/state",
+            "wake_watch": "/api/voice/wake-watch",
+            "feed_audio": "/api/voice/wake-watch/feed-audio",
+            "transcribe": "/api/voice/transcribe",
+            "stt": "/api/stt",
+            "selfheal": "/api/selfheal/status",
+        },
+    }
+
+
+_HEX_VERSION_CACHE: dict = {"path": None, "version": None}
+_HEX_VERSION_LOCK = threading.Lock()
+
+
+def _hex_version(binary: str) -> str | None:
+    with _HEX_VERSION_LOCK:
+        if _HEX_VERSION_CACHE["path"] == binary and _HEX_VERSION_CACHE["version"]:
+            return _HEX_VERSION_CACHE["version"]
+    try:
+        proc = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=5)
+        out = (proc.stdout or proc.stderr or "").strip()
+        if proc.returncode == 0 and out:
+            ver = out.split()[-1]
+            with _HEX_VERSION_LOCK:
+                _HEX_VERSION_CACHE["path"] = binary
+                _HEX_VERSION_CACHE["version"] = ver
+            return ver
+    except Exception:
+        pass
+    return None
+
+
+def stt_payload() -> dict:
+    stt = CONFIG.get("stt", {})
+    binary = stt.get("binary", "/usr/local/bin/hex")
+    support_dir = Path(stt.get("support_dir", str(ROOT / "runtime" / "hex")))
+    model_file = Path(stt.get("model_file", str(support_dir / "models" / "parakeet-unified-en-0.6b-Q8_0.gguf")))
+    binary_ok = Path(binary).is_file() and os.access(binary, os.X_OK)
+    model_ok = model_file.is_file()
+    version = _hex_version(binary) if binary_ok else None
+    if binary_ok and model_ok:
+        state = "ok"
+    elif binary_ok:
+        state = "model-missing"
+    elif model_ok:
+        state = "binary-missing"
+    else:
+        state = "unavailable"
+    return {
+        "provider": stt.get("provider", "hex"),
+        "engine": "local",
+        "state": state,
+        "ready": state == "ok",
+        "binary": binary,
+        "version": version,
+        "model": stt.get("model", "Parakeet Unified English"),
+        "model_file": str(model_file),
+        "default_language": stt.get("default_language", "en"),
+        "formats": stt.get("formats", []),
+        "max_audio_bytes": int(stt.get("max_audio_bytes", 10 * 1024 * 1024)),
+        "timeout_seconds": float(stt.get("timeout_seconds", 120)),
+        "audio_retained": False,
+        "note": "Audio is transcribed locally by Hex; temp file is deleted immediately and never logged.",
+    }
+
+
+def transcribe_audio(raw: bytes, filename: str = "", language: str = "") -> tuple[bool, dict]:
+    """Run local Hex STT on raw audio bytes. Temp file is always removed."""
+    stt = CONFIG.get("stt", {})
+    binary = stt.get("binary", "/usr/local/bin/hex")
+    support_dir = str(stt.get("support_dir", str(ROOT / "runtime" / "hex")))
+    limit = int(stt.get("max_audio_bytes", 10 * 1024 * 1024))
+    if not raw:
+        return False, {"ok": False, "error": "audio body is empty", "code": "empty-audio"}
+    if len(raw) > limit:
+        return False, {"ok": False, "error": f"audio exceeds {limit} bytes", "code": "too-large"}
+    if not (Path(binary).is_file() and os.access(binary, os.X_OK)):
+        return False, {"ok": False, "error": f"Hex CLI not found at {binary}", "code": "stt-unavailable"}
+    model_file = Path(stt.get("model_file", str(Path(support_dir) / "models" / "parakeet-unified-en-0.6b-Q8_0.gguf")))
+    if not model_file.is_file():
+        return False, {"ok": False, "error": "Hex model is not installed", "code": "model-missing"}
+
+    allowed = set(stt.get("formats", ["wav", "mp3", "m4a", "mp4", "mov", "flac", "ogg", "oga", "webm", "aac", "aiff", "caf"]))
+    ext = Path(filename or "").suffix.lower().lstrip(".")
+    if ext not in allowed:
+        ext = "wav"
+    lang = (language or "").strip()[:16]
+    tmpdir = STATE_DIR / "tmp"
+    tmpdir.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix="jarvis-stt-", suffix="." + ext, dir=str(tmpdir))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(raw)
+        cmd = [binary, "transcribe", tmp_path, "--json"]
+        if lang:
+            cmd += ["--language", lang]
+        env = dict(os.environ)
+        env["HEX_APPLICATION_SUPPORT_DIR"] = support_dir
+        env["XDG_CONFIG_HOME"] = str(Path(support_dir) / "config")
+        timeout = float(stt.get("timeout_seconds", 120))
+        t0 = time.time()
+        try:
+            with STT_LOCK:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        except subprocess.TimeoutExpired:
+            return False, {"ok": False, "error": f"Hex transcription timed out after {timeout:.0f}s", "code": "timeout", "provider": "hex"}
+        ms = round((time.time() - t0) * 1000, 1)
+        stdout = (proc.stdout or "").strip()
+        parsed = None
+        if stdout:
+            try:
+                parsed = json.loads(stdout)
+            except Exception:
+                # Hex may print a log line before the JSON reply.
+                for line in reversed(stdout.splitlines()):
+                    line = line.strip()
+                    if line.startswith("{"):
+                        try:
+                            parsed = json.loads(line)
+                            break
+                        except Exception:
+                            continue
+        if isinstance(parsed, dict):
+            status = parsed.get("status")
+            if status == "transcript":
+                text = str(parsed.get("text") or "")
+                return True, {
+                    "ok": True,
+                    "provider": "hex",
+                    "text": text,
+                    "no_speech": not bool(text.strip()),
+                    "language": lang or stt.get("default_language", "en"),
+                    "model": stt.get("model"),
+                    "latency_ms": ms,
+                    "audio_retained": False,
+                }
+            if status == "error":
+                code = str(parsed.get("code") or "stt-error")
+                if code == "no-speech":
+                    return True, {
+                        "ok": True,
+                        "provider": "hex",
+                        "text": "",
+                        "no_speech": True,
+                        "code": "no-speech",
+                        "language": lang or stt.get("default_language", "en"),
+                        "model": stt.get("model"),
+                        "latency_ms": ms,
+                        "audio_retained": False,
+                    }
+                return False, {
+                    "ok": False,
+                    "provider": "hex",
+                    "error": str(parsed.get("message") or code)[:300],
+                    "code": code,
+                    "latency_ms": ms,
+                }
+        if proc.returncode == 4:
+            return True, {
+                "ok": True, "provider": "hex", "text": "", "no_speech": True, "code": "no-speech",
+                "language": lang or stt.get("default_language", "en"), "model": stt.get("model"),
+                "latency_ms": ms, "audio_retained": False,
+            }
+        if proc.returncode == 0 and stdout and not stdout.startswith("{"):
+            return True, {
+                "ok": True, "provider": "hex", "text": stdout, "no_speech": False,
+                "language": lang or stt.get("default_language", "en"), "model": stt.get("model"),
+                "latency_ms": ms, "audio_retained": False,
+            }
+        err = (proc.stderr or "").strip()[:300] or f"Hex exited with code {proc.returncode}"
+        return False, {"ok": False, "provider": "hex", "error": err, "code": "stt-failed", "latency_ms": ms}
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except Exception:
+            pass
+
+
+def decode_audio_b64(value) -> bytes:
+    s = str(value or "").strip()
+    if s.lower().startswith("data:") and "," in s:
+        s = s.split(",", 1)[1]
+    if not s:
+        return b""
+    pad = "=" * (-len(s) % 4)
+    return base64.b64decode(s + pad, validate=False)
+
+
+def voice_payload() -> dict:
+    with STATE_LOCK:
+        w = dict(WAKE)
+    recent = bool(w["last_feed_at"] and (time.time() - w["last_feed_at"] < 30))
+    return {
+        "enabled": w["enabled"],
+        "listening": recent and w["enabled"],
+        "wake_word": w["wake_word"],
+        "chunks": w["chunks"],
+        "bytes": w["bytes"],
+        "last_feed_at": w["last_feed_at"] or None,
+        "last_feed_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(w["last_feed_at"])) if w["last_feed_at"] else None,
+        "last_wake_at": w["last_wake_at"] or None,
+        "last_feed_code": w["last_feed_code"],
+        "audio_retained": False,
+        "stt": stt_payload(),
+    }
+
+
+def load_agent_text(agent: str) -> str:
+    meta = CONFIG.get("agents", {}).get(agent)
+    if not meta:
+        return ""
+    try:
+        raw = Path(meta["file"]).read_text(encoding="utf-8")
+    except Exception:
+        return ""
+    if raw.startswith("---"):
+        parts = raw.split("---", 2)
+        if len(parts) >= 3:
+            return parts[2].strip()
+    return raw.strip()
+
+
+def gateway_key() -> str:
+    env_name = CONFIG.get("gateway", {}).get("key_env", "OMNIROUTE_API_KEY")
+    v = os.environ.get(env_name, "").strip()
+    if v:
+        return v
+    cands = [CONFIG.get("gateway", {}).get("key_file", ""), str(ROOT / "config" / "omniroute.key")]
+    for c in cands:
+        if c and Path(c).is_file():
+            try:
+                t = Path(c).read_text(encoding="utf-8").strip()
+                if t:
+                    return t
+            except Exception:
+                pass
+    return ""
+
+
+def call_gateway(message: str, agent: str, timeout: float | None = None):
+    gw = CONFIG.get("gateway", {})
+    url = gw.get("base_url", "http://127.0.0.1:20128/v1").rstrip("/") + gw.get("chat_path", "/chat/completions")
+    model = gw.get("default_model", "auto/best-coding")
+    if timeout is None:
+        timeout = float(gw.get("timeout_seconds", 60))
+    system = load_agent_text(agent) or f"You are {agent}, part of the Iron JARVIS stack."
+    payload = {
+        "model": model,
+        "stream": False,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": message},
+        ],
+    }
+    data = json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json", "User-Agent": f"{SERVER_NAME}/{SERVER_VERSION}"}
+    key = gateway_key()
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read(2_000_000)
+            code = getattr(r, "status", 200)
+        obj = json.loads(raw.decode("utf-8", "replace"))
+        reply = ""
+        try:
+            reply = obj["choices"][0]["message"]["content"]
+        except Exception:
+            reply = obj.get("reply") or obj.get("content") or ""
+        return True, reply, None, {"status_code": code, "model": obj.get("model", model), "latency_ms": round((time.time() - t0) * 1000, 1)}
+    except urllib.error.HTTPError as e:
+        body = ""
+        try:
+            body = e.read(600).decode("utf-8", "replace")
+        except Exception:
+            pass
+        return False, "", f"gateway HTTP {e.code}: {body[:240]}", {"status_code": e.code, "latency_ms": round((time.time() - t0) * 1000, 1)}
+    except Exception as e:
+        return False, "", f"gateway unreachable: {type(e).__name__}: {str(e)[:160]}", {"latency_ms": round((time.time() - t0) * 1000, 1)}
+
+
+def offline_reply(agent: str, message: str, err: str) -> str:
+    svc = probe_services(force=True)
+    rows = []
+    for name, s in svc.items():
+        rows.append(f"- {name}: {s.get('state')}")
+    who = "JARVIS" if agent == "jarvis" else "ULTRON"
+    return (
+        f"{who} local HUD is online, but the model gateway did not answer ({err}).\n"
+        "Your message was received and not lost:\n"
+        f"> {message[:400]}\n\n"
+        "Stack status:\n" + "\n".join(rows) + "\n\n"
+        "Fix: bring OmniRoute up on http://127.0.0.1:20128 (or set OMNIROUTE_API_KEY / "
+        "config/omniroute.key), then retry. Host-side recovery from the OmniRoute CLI: "
+        "`omniroute restart` (or `omniroute serve --daemon`), then `omniroute health`. "
+        "No secrets were logged."
+    )
+
+
+def fs_allowed(path: Path) -> bool:
+    try:
+        rp = os.path.realpath(str(path))
+    except Exception:
+        return False
+    roots = CONFIG.get("filesystem", {}).get("allowed_roots", [str(ROOT)])
+    for r in roots:
+        rr = os.path.realpath(r)
+        if rp == rr or rp.startswith(rr + os.sep):
+            return True
+    return False
+
+
+def fs_list(rel_or_abs: str):
+    root = Path(CONFIG.get("filesystem", {}).get("allowed_roots", [str(ROOT)])[0])
+    base = Path(os.path.realpath(str(root)))
+    if not rel_or_abs:
+        target = base
+    else:
+        p = Path(rel_or_abs)
+        target = Path(os.path.realpath(str(p if p.is_absolute() else base / p)))
+    if not fs_allowed(target):
+        return None, "path outside allowed roots"
+    if not target.is_dir():
+        return None, "not a directory"
+    entries = []
+    try:
+        for child in sorted(target.iterdir(), key=lambda c: (not c.is_dir(), c.name.lower())):
+            name = child.name
+            if name.startswith(".") or name in ("node_modules", "__pycache__"):
+                continue
+            try:
+                st = child.stat()
+                entries.append({
+                    "name": name,
+                    "type": "dir" if child.is_dir() else "file",
+                    "size": st.st_size if child.is_file() else None,
+                    "path": str(child),
+                })
+            except Exception:
+                continue
+    except Exception as e:
+        return None, str(e)
+    return {"root": str(base), "path": str(target), "parent": str(target.parent) if str(target) != str(base) else None, "entries": entries}, None
+
+
+def doc_lookup(name: str):
+    allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture"}
+    n = (name or "README").strip()
+    if n.endswith(".md"):
+        n = n[:-3]
+    if n not in allowed:
+        return None, "unknown document"
+    cands = {
+        "README": [ROOT / "README.md"],
+        "CHANGELOG": [ROOT / "CHANGELOG.md"],
+        "REBUILD-MAP": [ROOT / "docs" / "REBUILD-MAP.md"],
+        "device-map": [ROOT / "docs" / "device-map.md"],
+        "architecture": [ROOT / "docs" / "ARCHITECTURE.md"],
+    }[n]
+    for p in cands:
+        if p.is_file():
+            return p.read_text(encoding="utf-8", errors="replace"), None
+    return None, "document not found"
+
+
+def send_json(handler: BaseHTTPRequestHandler, code: int, payload) -> None:
+    body = json.dumps(payload, indent=2).encode("utf-8")
+    handler.send_response(code)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Access-Control-Allow-Origin", "*")
+    if getattr(handler, "close_connection", False):
+        handler.send_header("Connection", "close")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def send_text(handler: BaseHTTPRequestHandler, code: int, text: str, ctype: str = "text/plain; charset=utf-8") -> None:
+    body = text.encode("utf-8")
+    handler.send_response(code)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Access-Control-Allow-Origin", "*")
+    if getattr(handler, "close_connection", False):
+        handler.send_header("Connection", "close")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def send_file(handler: BaseHTTPRequestHandler, path: Path) -> None:
+    if not path.is_file():
+        send_text(handler, 404, "not found")
+        return
+    data = path.read_bytes()
+    ext = path.suffix.lower()
+    ctype = {
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".js": "text/javascript; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".md": "text/markdown; charset=utf-8",
+        ".txt": "text/plain; charset=utf-8",
+    }.get(ext, "application/octet-stream")
+    handler.send_response(200)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Access-Control-Allow-Origin", "*")
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
+SPA_PAGES = {
+    "/", "/index.html",
+    # All .html routes referenced by the JARVIS APK (deck.agent.app).
+    # Legacy page names render the unified HUD instead of 404.
+    "/agent.html", "/agents.html", "/audit.html", "/chat.html",
+    "/companion.html", "/companionbriefing.html", "/companiondigest.html",
+    "/companionprofile.html", "/context.html", "/crdt.html", "/docs.html",
+    "/fs.html", "/history.html", "/hub.html", "/local.html", "/logs.html",
+    "/mcp.html", "/metrics.html", "/mining.html", "/mobile-bar.html",
+    "/mobilebar.html", "/models.html", "/modelstest.html", "/oc.html",
+    "/providers.html", "/queue.html", "/remote.html", "/selfcheck.html",
+    "/selfhealerrors.html", "/selfheallast.html", "/selfhealstatus.html",
+    "/selfupdatecheck.html", "/sessions.html", "/settings.html",
+    "/skills.html", "/spend.html", "/sync.html", "/term.html",
+    "/traces.html", "/usage.html", "/usagedaily.html", "/usagemodels.html",
+    "/version.html", "/voice.html", "/voiceturn.html", "/wake-watch.html",
+    "/wakewatch.html", "/work.html",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = f"{SERVER_NAME}/{SERVER_VERSION}"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        sys.stdout.write("%s [%s] %s\n" % (self.log_date_time_string(), self.client_address[0], fmt % args))
+        sys.stdout.flush()
+
+    def _read_body(self, limit: int | None = None) -> bytes:
+        limit = limit or int(CONFIG.get("max_body_bytes", 8 * 1024 * 1024))
+        try:
+            n = int(self.headers.get("Content-Length", "0") or "0")
+        except ValueError:
+            n = 0
+        if n <= 0:
+            return b""
+        if n > limit:
+            # Avoid keep-alive desync: we will not consume the full body.
+            self.close_connection = True
+            n = limit
+        return self.rfile.read(n)
+
+    def _json_body(self) -> dict:
+        raw = self._read_body()
+        if not raw:
+            return {}
+        try:
+            obj = json.loads(raw.decode("utf-8", "replace"))
+            return obj if isinstance(obj, dict) else {}
+        except Exception:
+            return {}
+
+    def _stt_error(self, status: int, code: str, message: str) -> tuple[int, dict]:
+        return status, {"ok": False, "provider": "hex", "code": code, "error": message, "audio_retained": False}
+
+    def _read_audio_payload(self, qs: dict):
+        """Parse raw audio or JSON base64 audio for /api/voice/transcribe."""
+        stt = CONFIG.get("stt", {})
+        limit = int(stt.get("max_audio_bytes", 10 * 1024 * 1024))
+        max_body = int(limit * 4 / 3) + 65536
+        try:
+            n = int(self.headers.get("Content-Length", "0") or "0")
+        except ValueError:
+            n = 0
+        if n > max_body:
+            self.close_connection = True
+            return None, "", "", self._stt_error(413, "too-large", f"audio exceeds {limit} bytes")
+        raw = self.rfile.read(n) if n > 0 else b""
+        ctype = (self.headers.get("Content-Type") or "").lower()
+        filename = (qs.get("filename") or [""])[0] or self.headers.get("X-Audio-Filename", "")
+        language = (qs.get("language") or [""])[0] or self.headers.get("X-Language", "")
+        if not raw:
+            return None, "", "", self._stt_error(400, "empty-audio", "audio body is empty")
+        if "application/json" in ctype or raw.lstrip()[:1] == b"{":
+            try:
+                body = json.loads(raw.decode("utf-8", "replace"))
+            except Exception:
+                return None, "", "", self._stt_error(400, "bad-json", "invalid JSON body")
+            if not isinstance(body, dict):
+                return None, "", "", self._stt_error(400, "bad-json", "JSON body must be an object")
+            filename = str(body.get("filename") or body.get("name") or filename)
+            language = str(body.get("language") or language)
+            b64 = body.get("audio_base64") or body.get("audio_b64") or body.get("audio")
+            if not b64:
+                return None, "", "", self._stt_error(400, "missing-audio", "audio_base64, audio_b64 or audio is required")
+            try:
+                audio = decode_audio_b64(b64)
+            except Exception:
+                return None, "", "", self._stt_error(400, "bad-audio", "invalid base64 audio")
+        else:
+            audio = raw
+        if not audio:
+            return None, "", "", self._stt_error(400, "empty-audio", "audio is empty after decoding")
+        if len(audio) > limit:
+            return None, "", "", self._stt_error(413, "too-large", f"audio exceeds {limit} bytes")
+        return audio, str(filename or "")[:200], str(language or "").strip()[:16], None
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+
+        try:
+            if path in SPA_PAGES:
+                send_file(self, ROOT / "ui" / "index.html")
+                return
+            if path == "/ui/vendor/orb-core.js":
+                send_file(self, ROOT / "ui" / "node_modules" / "@yogesharc" / "thinking-orbs" / "dist" / "orb-core.js")
+                return
+            if path == "/ui/vendor/shapes.js":
+                send_file(self, ROOT / "ui" / "node_modules" / "@yogesharc" / "thinking-orbs" / "dist" / "shapes.js")
+                return
+            if path == "/ui/vendor/renders.js":
+                send_file(self, ROOT / "ui" / "node_modules" / "@yogesharc" / "thinking-orbs" / "dist" / "renders.js")
+                return
+            if path.startswith("/ui/"):
+                rel = path[len("/ui/"):]
+                target = (ROOT / "ui" / rel).resolve()
+                if not str(target).startswith(str((ROOT / "ui").resolve()) + os.sep) and target != (ROOT / "ui").resolve():
+                    send_text(self, 403, "forbidden")
+                    return
+                send_file(self, target)
+                return
+
+            if path == "/api/health":
+                send_json(self, 200, health_payload(force="force" in qs))
+                return
+            if path == "/api/status":
+                send_json(self, 200, {"ok": True, "orb": orb_payload(), "voice": voice_payload()})
+                return
+            if path == "/api/state":
+                send_json(self, 200, {"ok": True, "orb": orb_payload()})
+                return
+            if path == "/api/orbs":
+                send_json(self, 200, {"ok": True, "orb_map": ORB_MAP, "orb_variants": ORB_VARIANTS})
+                return
+            if path == "/api/services":
+                svc = probe_services(force=True)
+                send_json(self, 200, {"ok": True, "services": svc})
+                return
+            if path == "/api/agents":
+                out = {}
+                for k, meta in CONFIG.get("agents", {}).items():
+                    out[k] = {"role": meta.get("role"), "file": meta.get("file")}
+                send_json(self, 200, {"ok": True, "agents": out})
+                return
+            if path == "/api/chat":
+                with CHAT_LOCK:
+                    msgs = list(CHAT_HISTORY[-100:])
+                send_json(self, 200, {"ok": True, "messages": msgs, "gateway": CONFIG.get("gateway", {}).get("base_url")})
+                return
+            if path == "/api/voice/wake-watch":
+                send_json(self, 200, {"ok": True, **voice_payload()})
+                return
+            if path == "/api/voice":
+                send_json(self, 200, {"ok": True, **voice_payload()})
+                return
+            if path == "/api/stt":
+                send_json(self, 200, {"ok": True, **stt_payload()})
+                return
+            if path == "/api/selfheal/status":
+                svc = probe_services(force=True)
+                issues = [s for s in svc.values() if s.get("state") not in ("ok", "auth-required")]
+                payload = {
+                    "ok": True,
+                    "time": now_iso(),
+                    "checked": len(svc),
+                    "healthy": len(svc) - len(issues),
+                    "issues": issues,
+                    "services": svc,
+                    "self_service": {"state": "ok", "url": f"http://{CONFIG.get('host')}:{CONFIG.get('port')}"},
+                }
+                _SELFHEAL_LAST.clear()
+                _SELFHEAL_LAST.update(payload)
+                try:
+                    (STATE_DIR / "selfheal.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+                except Exception:
+                    pass
+                send_json(self, 200, payload)
+                return
+            if path == "/api/selfheal/last":
+                if _SELFHEAL_LAST:
+                    send_json(self, 200, {"ok": True, "last": _SELFHEAL_LAST})
+                    return
+                p = STATE_DIR / "selfheal.json"
+                if p.is_file():
+                    try:
+                        send_json(self, 200, {"ok": True, "last": json.loads(p.read_text(encoding="utf-8"))})
+                        return
+                    except Exception:
+                        pass
+                send_json(self, 200, {"ok": True, "last": None, "hint": "call /api/selfheal/status first"})
+                return
+            if path == "/api/docs":
+                name = (qs.get("name") or ["README"])[0]
+                text, err = doc_lookup(name)
+                if err is not None:
+                    send_json(self, 404, {"ok": False, "error": err})
+                    return
+                send_text(self, 200, text)
+                return
+            if path == "/api/fs/list":
+                p = (qs.get("path") or [""])[0]
+                data, err = fs_list(p)
+                if err is not None:
+                    send_json(self, 400, {"ok": False, "error": err})
+                    return
+                send_json(self, 200, {"ok": True, **data})
+                return
+            if path == "/api/version":
+                send_json(self, 200, {"ok": True, "name": SERVER_NAME, "version": SERVER_VERSION})
+                return
+            send_json(self, 404, {"ok": False, "error": "not found", "path": path})
+        except BrokenPipeError:
+            pass
+        except Exception as e:
+            try:
+                send_json(self, 500, {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"})
+            except Exception:
+                pass
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        try:
+            if path == "/api/state":
+                body = self._json_body()
+                state = str(body.get("state", "")).strip()
+                detail = str(body.get("detail", ""))[:300] or f"state set to {state}"
+                if not set_orb_state(state, detail, source="api"):
+                    send_json(self, 400, {"ok": False, "error": "invalid state", "allowed": sorted(VALID_STATES)})
+                    return
+                send_json(self, 200, {"ok": True, "orb": orb_payload()})
+                return
+
+            if path == "/api/voice/wake-watch/feed-audio":
+                raw = self._read_body()
+                t = time.time()
+                with STATE_LOCK:
+                    WAKE["chunks"] += 1
+                    WAKE["bytes"] += len(raw)
+                    WAKE["last_feed_at"] = t
+                    WAKE["last_feed_code"] = 200
+                    listening = WAKE["enabled"]
+                self.send_response(200)
+                body = json.dumps({"ok": True, "received_bytes": len(raw), "chunks": WAKE["chunks"], "bytes": WAKE["bytes"], "listening": listening, "stored": False}).encode()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            if path == "/api/voice/wake-watch":
+                body = self._json_body()
+                with STATE_LOCK:
+                    if "enabled" in body:
+                        WAKE["enabled"] = bool(body["enabled"])
+                    if "wake_word" in body and str(body["wake_word"]).strip():
+                        WAKE["wake_word"] = str(body["wake_word"]).strip()[:40]
+                send_json(self, 200, {"ok": True, **voice_payload()})
+                return
+
+            if path == "/api/voice/wake":
+                t = time.time()
+                with STATE_LOCK:
+                    WAKE["last_wake_at"] = t
+                set_orb_state("working", "Wake word detected", source="voice")
+                send_json(self, 200, {"ok": True, "wake_at": t, **voice_payload()})
+                return
+
+            if path == "/api/voice/transcribe":
+                audio, filename, language, err = self._read_audio_payload(qs)
+                if err:
+                    send_json(self, err[0], err[1])
+                    return
+                ok_stt, res = transcribe_audio(audio, filename=filename, language=language)
+                if ok_stt:
+                    send_json(self, 200, res)
+                else:
+                    code = res.get("code")
+                    status = {
+                        "too-large": 413, "empty-audio": 400, "stt-unavailable": 503,
+                        "model-missing": 503, "timeout": 504,
+                    }.get(code, 502)
+                    send_json(self, status, res)
+                return
+
+            if path in ("/api/chat", "/api/voice/turn"):
+                is_voice_turn = path == "/api/voice/turn"
+                body: dict = {}
+                audio = None
+                filename = ""
+                language = ""
+                if is_voice_turn:
+                    stt_limit = int(CONFIG.get("stt", {}).get("max_audio_bytes", 10 * 1024 * 1024))
+                    max_body = int(stt_limit * 4 / 3) + 65536
+                    try:
+                        n = int(self.headers.get("Content-Length", "0") or "0")
+                    except ValueError:
+                        n = 0
+                    if n > max_body:
+                        self.close_connection = True
+                        send_json(self, 413, {"ok": False, "error": f"request exceeds {max_body} bytes", "code": "too-large"})
+                        return
+                    raw = self.rfile.read(n) if n > 0 else b""
+                    ctype = (self.headers.get("Content-Type") or "").lower()
+                    if "application/json" in ctype or raw.lstrip()[:1] == b"{":
+                        try:
+                            parsed_body = json.loads(raw.decode("utf-8", "replace")) if raw else {}
+                        except Exception:
+                            parsed_body = {}
+                        if isinstance(parsed_body, dict):
+                            body = parsed_body
+                        filename = str(body.get("filename") or body.get("name") or "")
+                        language = str(body.get("language") or "")
+                        b64 = body.get("audio_base64") or body.get("audio_b64") or body.get("audio")
+                        if isinstance(b64, str) and b64.strip():
+                            try:
+                                audio = decode_audio_b64(b64)
+                            except Exception:
+                                send_json(self, 400, {"ok": False, "error": "invalid base64 audio", "code": "bad-audio"})
+                                return
+                            if len(audio) > stt_limit:
+                                send_json(self, 413, {"ok": False, "error": f"audio exceeds {stt_limit} bytes", "code": "too-large"})
+                                return
+                    else:
+                        audio = raw
+                        filename = self.headers.get("X-Audio-Filename", "")
+                        language = self.headers.get("X-Language", "")
+                        if audio and len(audio) > stt_limit:
+                            send_json(self, 413, {"ok": False, "error": f"audio exceeds {stt_limit} bytes", "code": "too-large"})
+                            return
+                else:
+                    body = self._json_body()
+
+                message = str(body.get("message") or body.get("prompt") or body.get("text") or "").strip()
+                agent = str(body.get("agent") or "jarvis").strip().lower()
+                if agent not in CONFIG.get("agents", {}):
+                    agent = "jarvis"
+                transcript = ""
+                input_source = "text"
+                stt_meta = None
+                if not message and is_voice_turn and audio:
+                    set_orb_state("working", "Transcribing audio with Hex", source="voice")
+                    ok_stt, res = transcribe_audio(audio, filename=filename, language=language)
+                    if not ok_stt:
+                        code = res.get("code")
+                        status = {
+                            "too-large": 413, "empty-audio": 400, "stt-unavailable": 503,
+                            "model-missing": 503, "timeout": 504,
+                        }.get(code, 502)
+                        set_orb_state("idle", "Transcription failed", source="voice")
+                        send_json(self, status, res)
+                        return
+                    transcript = str(res.get("text") or "").strip()
+                    if res.get("no_speech") or not transcript:
+                        set_orb_state("idle", "No speech detected", source="voice")
+                        send_json(self, 200, {
+                            "ok": True, "no_speech": True, "code": "no-speech", "provider": "hex",
+                            "transcript": "", "audio_retained": False,
+                            "note": "no speech was detected in the audio",
+                        })
+                        return
+                    message = transcript
+                    input_source = "audio"
+                    stt_meta = {
+                        "provider": res.get("provider"), "model": res.get("model"),
+                        "latency_ms": res.get("latency_ms"), "language": res.get("language"),
+                    }
+                if not message:
+                    send_json(self, 400, {"ok": False, "error": "message is required"})
+                    return
+                set_orb_state("working", f"{agent} is processing the request", source="chat")
+                svc = probe_services()
+                gw_state = (svc.get("omniroute") or {}).get("state")
+                gw_timeout = None
+                if gw_state != "ok":
+                    # Try briefly so recovery is detected quickly, but don't hang
+                    # the HUD for the full gateway timeout while OmniRoute is down.
+                    gw_timeout = 3.0
+                ok, reply, err, meta = call_gateway(message, agent, timeout=gw_timeout)
+                extra = {}
+                if input_source == "audio":
+                    extra = {"transcript": transcript, "input_source": "audio", "stt": stt_meta}
+                if ok:
+                    set_orb_state("idle", "Response ready", source="chat")
+                    resp = {"ok": True, "agent": agent, "reply": reply, "model": meta.get("model"), "latency_ms": meta.get("latency_ms"), "source": "omniroute", **extra}
+                else:
+                    set_orb_state("waiting", "Gateway unreachable — waiting for OmniRoute", source="chat")
+                    resp = {"ok": False, "degraded": True, "agent": agent, "reply": offline_reply(agent, message, err), "error": err, "source": "local-hud", **extra}
+                with CHAT_LOCK:
+                    CHAT_HISTORY.append({"role": "user", "content": message, "agent": agent, "at": time.time(), "source": input_source})
+                    CHAT_HISTORY.append({"role": "assistant", "content": resp["reply"], "agent": agent, "at": time.time(), "source": resp["source"]})
+                    del CHAT_HISTORY[:-100]
+                send_json(self, 200, resp)
+                return
+
+            if path == "/api/selfheal/run":
+                svc = probe_services(force=True)
+                issues = [s for s in svc.values() if s.get("state") not in ("ok", "auth-required")]
+                payload = {"ok": True, "time": now_iso(), "healthy": len(svc) - len(issues), "issues": issues, "services": svc}
+                _SELFHEAL_LAST.clear()
+                _SELFHEAL_LAST.update(payload)
+                send_json(self, 200, payload)
+                return
+
+            send_json(self, 404, {"ok": False, "error": "not found", "path": path})
+        except BrokenPipeError:
+            pass
+        except Exception as e:
+            try:
+                send_json(self, 500, {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"})
+            except Exception:
+                pass
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Iron JARVIS unified server")
+    ap.add_argument("--host", default=CONFIG.get("host", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=int(CONFIG.get("port", 8099)))
+    args = ap.parse_args()
+    _load_orb_state()
+    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+    httpd.daemon_threads = True
+    print(f"{SERVER_NAME} v{SERVER_VERSION} listening on http://{args.host}:{args.port} at {now_iso()}", flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("shutting down", flush=True)
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()

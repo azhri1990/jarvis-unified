@@ -1,0 +1,18 @@
+{
+  "id": "oc-wrap",
+  "name": "OpenCode Wrapper Bridge",
+  "version": "1.0.0",
+  "kind": "service",
+  "description": "Exposes the opencode-wrapper proxy status and profile switching to the control plane.",
+  "entrypoint": {
+    "type": "http",
+    "url": "http://127.0.0.1:8787"
+  },
+  "permissions": ["wrapper", "network"],
+  "requires": {
+    "minSdk": 30,
+    "minWrapperVersion": "1.0.0",
+    "hostCapabilities": []
+  },
+  "enabled": true
+}

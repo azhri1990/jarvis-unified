@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050912">
+  <title>Iron JARVIS — HUD</title>
+  <link rel="stylesheet" href="/ui/hud.css">
+</head>
+<body>
+<div class="grid-bg" aria-hidden="true"></div>
+<div class="scanline" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div>
+      <div class="brand-title">IRON JARVIS</div>
+      <div class="brand-sub" id="brand-sub">UNIFIED STACK · 127.0.0.1:8099</div>
+    </div>
+  </div>
+  <div class="clock" id="clock">--:--:--</div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <a href="/" data-view="hud">HUD</a>
+  <a href="/chat.html" data-view="chat">JARVIS</a>
+  <a href="/voice.html" data-view="voice">VOICE</a>
+  <a href="/selfhealstatus.html" data-view="selfheal">SELF-HEAL</a>
+  <a href="/docs.html" data-view="docs">DOCS</a>
+  <a href="/fs.html" data-view="fs">FILES</a>
+</nav>
+
+<main>
+  <!-- HUD -->
+  <section class="view" id="view-hud">
+    <div class="panel orb-panel">
+      <div class="reticle" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <svg id="main-orb" class="main-orb" width="150" height="150" aria-label="Agent status orb"></svg>
+      <div class="orb-state" id="orb-state">IDLE</div>
+      <div class="orb-detail" id="orb-detail">Connecting to unified stack…</div>
+      <div class="orb-meta" id="orb-meta">—</div>
+    </div>
+
+    <div class="panel agents-panel">
+      <div class="panel-title">AGENTS</div>
+      <div class="agent-row">
+        <button class="agent-chip jarvis" data-agent="jarvis" data-go="chat">JARVIS<small>Primary assistant</small></button>
+        <button class="agent-chip ultron" data-agent="ultron" data-go="chat">ULTRON<small>Security / autonomy</small></button>
+      </div>
+      <div class="quick-links">
+        <a href="/chat.html" class="mini-link">Open chat</a>
+        <a href="/wake-watch.html" class="mini-link">Wake watch</a>
+        <a href="/docs.html?name=README" class="mini-link">Docs</a>
+      </div>
+    </div>
+
+    <div class="panel services-panel">
+      <div class="panel-title">SERVICE MATRIX <span class="pill" id="health-pill">CHECKING</span></div>
+      <div id="service-list" class="service-list"></div>
+    </div>
+
+    <div class="panel wake-panel">
+      <div class="panel-title">VOICE / WAKE FEED</div>
+      <div class="kv">
+        <div><span>Wake word</span><b id="wake-word">jarvis</b></div>
+        <div><span>Listening</span><b id="wake-listening">no</b></div>
+        <div><span>Chunks</span><b id="wake-chunks">0</b></div>
+        <div><span>Bytes</span><b id="wake-bytes">0</b></div>
+        <div><span>STT (Hex)</span><b id="wake-stt">—</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Chat -->
+  <section class="view" id="view-chat" hidden>
+    <div class="panel chat-panel">
+      <div class="panel-title">CONVERSATION <span class="pill" id="chat-agent-pill">JARVIS</span></div>
+      <div class="agent-row compact">
+        <button class="agent-toggle active" data-agent="jarvis">JARVIS</button>
+        <button class="agent-toggle" data-agent="ultron">ULTRON</button>
+      </div>
+      <div class="chat-log" id="chat-log">
+        <div class="chat-empty" id="chat-empty">Ask JARVIS anything. Replies route through the single OmniRoute gateway on 127.0.0.1:20128.</div>
+      </div>
+      <form class="chat-form" id="chat-form">
+        <input id="chat-input" type="text" autocomplete="off" placeholder="Message JARVIS…" aria-label="Message">
+        <button type="submit" id="chat-send">SEND</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Voice -->
+  <section class="view" id="view-voice" hidden>
+    <div class="panel">
+      <div class="panel-title">VOICE PIPELINE</div>
+      <div class="kv">
+        <div><span>Wake watcher</span><b id="v-enabled">—</b></div>
+        <div><span>Listening</span><b id="v-listening">—</b></div>
+        <div><span>Wake word</span><b id="v-word">—</b></div>
+        <div><span>Audio chunks</span><b id="v-chunks">0</b></div>
+        <div><span>Audio bytes</span><b id="v-bytes">0</b></div>
+        <div><span>Last feed</span><b id="v-last">never</b></div>
+        <div><span>Last wake</span><b id="v-wake">never</b></div>
+        <div><span>Retained audio</span><b>none (metadata only)</b></div>
+        <div><span>STT engine</span><b id="v-stt-state">—</b></div>
+        <div><span>STT model</span><b id="v-stt-model">—</b></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-wake">TRIGGER WAKE</button>
+        <button class="btn" id="btn-feed">SEND TEST CHUNK</button>
+      </div>
+      <p class="hint">The JARVIS Android shell streams microphone chunks to <code>/api/voice/wake-watch/feed-audio</code>. The server counts bytes and timestamps only; audio is never stored.</p>
+    </div>
+    <div class="panel">
+      <div class="panel-title">VOICE TURN</div>
+      <form class="chat-form" id="voice-form">
+        <input id="voice-input" type="text" autocomplete="off" placeholder="Type a spoken turn…" aria-label="Voice turn text">
+        <button type="submit">RUN</button>
+      </form>
+      <pre class="reply-box" id="voice-reply">—</pre>
+    </div>
+    <div class="panel">
+      <div class="panel-title">LOCAL STT — HEX <span class="pill" id="stt-pill">—</span></div>
+      <form class="chat-form" id="stt-form">
+        <input id="stt-file" type="file" accept="audio/*,video/*,.wav,.mp3,.m4a,.flac,.ogg,.webm,.aac,.mp4,.mov" aria-label="Audio file">
+        <input id="stt-language" type="text" value="en" placeholder="lang" aria-label="Language" style="max-width:90px">
+        <button type="submit" id="stt-send">TRANSCRIBE</button>
+      </form>
+      <pre class="reply-box" id="stt-reply">Choose an audio or video file to transcribe locally with Hex. The file is sent to the local server, written to a temp file for Hex, and deleted immediately after transcription.</pre>
+      <p class="hint">Local Hex STT (Parakeet Unified English). No cloud transcription; audio is never retained or logged.</p>
+    </div>
+  </section>
+
+  <!-- Docs -->
+  <section class="view" id="view-docs" hidden>
+    <div class="panel">
+      <div class="panel-title">DOCUMENTS</div>
+      <div class="btn-row" id="doc-buttons">
+        <button class="btn" data-doc="README">README</button>
+        <button class="btn" data-doc="REBUILD-MAP">REBUILD-MAP</button>
+        <button class="btn" data-doc="CHANGELOG">CHANGELOG</button>
+        <button class="btn" data-doc="device-map">DEVICE MAP</button>
+        <button class="btn" data-doc="architecture">ARCHITECTURE</button>
+      </div>
+      <pre class="doc-view" id="doc-view">Loading…</pre>
+    </div>
+  </section>
+
+  <!-- Files -->
+  <section class="view" id="view-fs" hidden>
+    <div class="panel">
+      <div class="panel-title">FILESYSTEM BROWSER <span class="pill" id="fs-scope">read-only</span></div>
+      <div class="fs-path" id="fs-path">/workspace/iron-jarvis</div>
+      <div class="fs-list" id="fs-list"></div>
+    </div>
+  </section>
+
+  <!-- Self-heal -->
+  <section class="view" id="view-selfheal" hidden>
+    <div class="panel">
+      <div class="panel-title">SELF-HEAL STATUS <span class="pill" id="sh-pill">—</span></div>
+      <div id="sh-summary" class="kv"></div>
+      <div id="sh-issues" class="issues"></div>
+      <div class="btn-row"><button class="btn" id="btn-selfheal">RECHECK NOW</button></div>
+      <p class="hint">Read-only health checks. External services are never restarted automatically from the HUD.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>JARVIS · ULTRON · Iron Man HUD · Thinking Orbs · Termux · OpenCode</span>
+  <span id="footer-ver">v1.0.0</span>
+</footer>
+
+<script type="module" src="/ui/hud.js"></script>
+</body>
+</html>

@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# Iron JARVIS unified stack control CLI.
+set -euo pipefail
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+PID_FILE="$ROOT/state/server.pid"
+LOG_FILE="$ROOT/logs/server.log"
+HOST="$(python3 -c "import json;print(json.load(open('$ROOT/config/stack.json')).get('host','127.0.0.1'))")"
+PORT="$(python3 -c "import json;print(json.load(open('$ROOT/config/stack.json')).get('port',8099))")"
+BASE="http://${HOST}:${PORT}"
+
+is_running() {
+  if [ -f "$PID_FILE" ]; then
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+wait_health() {
+  for _ in $(seq 1 30); do
+    if curl -s --max-time 3 -o /dev/null "$BASE/api/health" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.3
+  done
+  return 1
+}
+
+cmd_start() {
+  mkdir -p "$ROOT/state" "$ROOT/logs"
+  if curl -s --max-time 3 "$BASE/api/health" 2>/dev/null | grep -q '"iron-jarvis"'; then
+    echo "iron-jarvis already running at $BASE (pid $(cat "$PID_FILE" 2>/dev/null || echo unknown))"
+    return 0
+  fi
+  if is_running; then
+    local stale_pid
+    stale_pid="$(cat "$PID_FILE")"
+    echo "iron-jarvis pid $stale_pid is unresponsive; restarting" >&2
+    kill "$stale_pid" 2>/dev/null || true
+    for _ in $(seq 1 10); do
+      kill -0 "$stale_pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    if kill -0 "$stale_pid" 2>/dev/null; then kill -9 "$stale_pid" 2>/dev/null || true; fi
+  fi
+  rm -f "$PID_FILE"
+  nohup python3 "$ROOT/server.py" --host "$HOST" --port "$PORT" >> "$LOG_FILE" 2>&1 &
+  echo $! > "$PID_FILE"
+  if wait_health; then
+    echo "iron-jarvis started (pid $(cat "$PID_FILE")) at $BASE"
+  else
+    echo "iron-jarvis failed to become healthy; see $LOG_FILE" >&2
+    tail -n 20 "$LOG_FILE" >&2 || true
+    exit 1
+  fi
+}
+
+cmd_stop() {
+  if is_running; then
+    local pid
+    pid="$(cat "$PID_FILE")"
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 20); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fi
+    rm -f "$PID_FILE"
+    echo "iron-jarvis stopped (pid $pid)"
+  else
+    rm -f "$PID_FILE"
+    echo "iron-jarvis not running"
+  fi
+}
+
+cmd_status() {
+  if is_running; then
+    echo "process: running (pid $(cat "$PID_FILE"))"
+  else
+    echo "process: stopped"
+  fi
+  if curl -s --max-time 8 "$BASE/api/health" >/dev/null 2>&1; then
+    curl -s --max-time 8 "$BASE/api/health" | python3 -m json.tool
+  else
+    echo "health: unreachable at $BASE"
+    return 1
+  fi
+}
+
+cmd_chat() {
+  local agent="jarvis"
+  if [ "${1:-}" = "--agent" ]; then
+    agent="${2:-jarvis}"
+    shift 2 || true
+  fi
+  local msg="$*"
+  if [ -z "$msg" ]; then
+    echo "usage: iron-jarvis chat [--agent jarvis|ultron] <message>" >&2
+    exit 2
+  fi
+  python3 - "$BASE" "$agent" "$msg" <<'PY'
+import json, sys, urllib.request
+base, agent, msg = sys.argv[1], sys.argv[2], sys.argv[3]
+data = json.dumps({"agent": agent, "message": msg}).encode()
+req = urllib.request.Request(base + "/api/chat", data=data, headers={"Content-Type": "application/json"})
+try:
+    with urllib.request.urlopen(req, timeout=90) as r:
+        obj = json.loads(r.read().decode())
+    print(obj.get("reply", obj))
+    if obj.get("error"):
+        print("\n[error] " + str(obj["error"]), file=sys.stderr)
+except Exception as e:
+    print("request failed: " + type(e).__name__ + ": " + str(e), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+cmd_transcribe() {
+  local lang=""
+  local file=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --language|-l) lang="${2:-}"; shift 2 || true ;;
+      -h|--help)
+        echo "usage: iron-jarvis transcribe [--language CODE] <audio-file>" >&2
+        return 0
+        ;;
+      -*) echo "unknown option: $1" >&2; exit 2 ;;
+      *) file="$1"; shift ;;
+    esac
+  done
+  if [ -z "$file" ] || [ ! -f "$file" ]; then
+    echo "usage: iron-jarvis transcribe [--language CODE] <audio-file>" >&2
+    exit 2
+  fi
+  python3 - "$BASE" "$file" "$lang" <<'PY'
+import json, os, sys, urllib.error, urllib.parse, urllib.request
+base, path, lang = sys.argv[1], sys.argv[2], sys.argv[3]
+q = {"filename": os.path.basename(path)}
+if lang.strip():
+    q["language"] = lang.strip()
+url = base + "/api/voice/transcribe?" + urllib.parse.urlencode(q)
+with open(path, "rb") as fh:
+    audio = fh.read()
+req = urllib.request.Request(url, data=audio, headers={"Content-Type": "application/octet-stream"}, method="POST")
+try:
+    with urllib.request.urlopen(req, timeout=180) as r:
+        obj = json.loads(r.read().decode())
+    if obj.get("no_speech"):
+        print("[no speech detected]")
+        sys.exit(4)
+    if obj.get("ok"):
+        print(obj.get("text", ""))
+    else:
+        print("transcription failed: " + str(obj.get("error") or obj.get("code")), file=sys.stderr)
+        sys.exit(1)
+except urllib.error.HTTPError as e:
+    try:
+        obj = json.loads(e.read().decode())
+    except Exception:
+        obj = {}
+    print("transcription failed: " + str(obj.get("error") or f"HTTP {e.code}"), file=sys.stderr)
+    sys.exit(1)
+except Exception as e:
+    print("request failed: " + type(e).__name__ + ": " + str(e), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+cmd_install_profiles() {
+  local configs=(
+    "/root/.config/opencode/agents"
+    "/root/.larpcode/xdg/config/opencode/agents"
+  )
+  for dir in "${configs[@]}"; do
+    mkdir -p "$dir"
+    for agent in jarvis ultron; do
+      local src="$ROOT/agents/${agent}.md"
+      local dst="$dir/${agent}.md"
+      if [ -e "$dst" ] && [ ! -L "$dst" ]; then
+        echo "skip: $dst exists and is not a symlink" >&2
+        continue
+      fi
+      ln -sfn "$src" "$dst"
+      echo "linked: $dst -> $src"
+    done
+  done
+}
+
+cmd_help() {
+  cat <<EOF
+iron-jarvis — unified JARVIS / ULTRON / Iron Man HUD / Thinking Orbs stack
+
+Usage: iron-jarvis <command> [args]
+
+Commands:
+  start                 Start the HUD/API server on $BASE (detached)
+  stop                  Stop the server
+  restart               Restart the server
+  status                Show process + /api/health JSON
+  health                Show /api/health JSON (forced probe)
+  doctor                Run install + service diagnostics
+  chat [--agent A] MSG  Send a message via /api/chat (A: jarvis|ultron)
+  transcribe [--language CODE] FILE
+                        Transcribe an audio/video file with local Hex STT
+  logs                  Tail server log
+  install-profiles      Symlink agents into OpenCode/larpcode config dirs
+  help                  This help
+
+URLs:
+  HUD:   $BASE/
+  Voice: $BASE/voice.html
+  Wake:  $BASE/wake-watch.html
+  Docs:  $BASE/docs.html
+EOF
+}
+
+case "${1:-help}" in
+  start) cmd_start ;;
+  stop) cmd_stop ;;
+  restart) cmd_stop; cmd_start ;;
+  status) cmd_status ;;
+  health) curl -s --max-time 5 "$BASE/api/health?force=1" | python3 -m json.tool ;;
+  doctor) python3 "$ROOT/scripts/doctor.py" ;;
+  chat) shift; cmd_chat "$@" ;;
+  transcribe) shift; cmd_transcribe "$@" ;;
+  logs) tail -n 100 "$LOG_FILE" ;;
+  install-profiles) cmd_install_profiles ;;
+  help|-h|--help) cmd_help ;;
+  *) echo "unknown command: $1" >&2; cmd_help >&2; exit 2 ;;
+esac

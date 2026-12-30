@@ -1,0 +1,10 @@
+export PATH="$HOME/my-automator:$PATH"
+export PATH="$HOME/bin:$PATH"
+
+# --- OmniRoute gateway (local AI router @ 127.0.0.1:20128) ---
+export OMNIROUTE_API_KEY="${OMNIROUTE_API_KEY:-$(cat /public/.omniroute-opencode.key 2>/dev/null)}"
+export OMNIROUTE_URL="${OMNIROUTE_URL:-http://127.0.0.1:20128}"
+
+omni-status()  { curl -s "$OMNIROUTE_URL/api/health" || echo "gateway down"; }
+omni-models()  { curl -s "$OMNIROUTE_URL/v1/models" -H "Authorization: Bearer $OMNIROUTE_API_KEY" | tr ',' '\n' | grep '"id"'; }
+omni-chat()    { curl -s "$OMNIROUTE_URL/v1/chat/completions" -H "Authorization: Bearer $OMNIROUTE_API_KEY" -H 'content-type: application/json' -d "{\"model\":\"${1:-auto/best-chat}\",\"messages\":[{\"role\":\"user\",\"content\":\"$2\"}]}"; }

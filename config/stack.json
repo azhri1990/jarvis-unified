@@ -1,0 +1,116 @@
+{
+  "name": "iron-jarvis",
+  "version": "1.0.0",
+  "description": "Unified deduplicated JARVIS / ULTRON / Iron Man HUD / Thinking Orbs / Termux / OpenCode stack for iCode.",
+  "host": "127.0.0.1",
+  "port": 8099,
+  "paths": {
+    "root": "/workspace/iron-jarvis",
+    "agents": "/workspace/iron-jarvis/agents",
+    "docs": "/workspace/iron-jarvis/docs",
+    "state": "/workspace/iron-jarvis/state",
+    "logs": "/workspace/iron-jarvis/logs",
+    "ui": "/workspace/iron-jarvis/ui",
+    "projects": "/workspace/iron-jarvis/projects",
+    "android_control_plane": "/workspace/iron-jarvis/projects/android-control-plane",
+    "termux_bashrc": "/workspace/iron-jarvis/runtime/termux/bashrc"
+  },
+  "services": {
+    "omniroute": {
+      "url": "http://127.0.0.1:20128",
+      "health_path": "/api/health",
+      "role": "model-gateway"
+    },
+    "icode_agentd": {
+      "url": "http://127.0.0.1:33025",
+      "health_path": "/health",
+      "role": "phone-control-plane"
+    },
+    "icode_mcp": {
+      "url": "http://127.0.0.1:33427",
+      "health_path": "/mcp",
+      "role": "mcp-tool-server"
+    },
+    "larpcode": {
+      "url": "http://127.0.0.1:33429",
+      "health_path": "/api/info",
+      "role": "canonical-agent-server"
+    },
+    "opencode": {
+      "url": "http://127.0.0.1:39715",
+      "health_path": "/api/info",
+      "role": "opencode-cli-server"
+    }
+  },
+  "gateway": {
+    "base_url": "http://127.0.0.1:20128/v1",
+    "chat_path": "/chat/completions",
+    "default_model": "auto/best-coding",
+    "key_env": "OMNIROUTE_API_KEY",
+    "key_file": "/public/.omniroute-opencode.key",
+    "timeout_seconds": 30
+  },
+  "stt": {
+    "provider": "hex",
+    "binary": "/usr/local/bin/hex",
+    "support_dir": "/workspace/iron-jarvis/runtime/hex",
+    "model": "Parakeet Unified English",
+    "model_file": "/workspace/iron-jarvis/runtime/hex/models/parakeet-unified-en-0.6b-Q8_0.gguf",
+    "default_language": "en",
+    "timeout_seconds": 120,
+    "max_audio_bytes": 10485760,
+    "formats": [
+      "wav",
+      "mp3",
+      "m4a",
+      "mp4",
+      "mov",
+      "flac",
+      "ogg",
+      "oga",
+      "webm",
+      "aac",
+      "aiff",
+      "caf"
+    ]
+  },
+  "orb_map": {
+    "idle": "idle",
+    "working": "working",
+    "reasoning": "reasoning",
+    "searching": "searching",
+    "compacting": "compacting",
+    "webfetch": "using",
+    "using": "using",
+    "retrying": "retrying",
+    "waiting": "waiting",
+    "background": "background"
+  },
+  "orb_variants": {
+    "working": "default",
+    "reasoning": "default",
+    "searching": "default",
+    "webfetch": "tap",
+    "using": "default",
+    "retrying": "default",
+    "compacting": "default",
+    "waiting": "default",
+    "idle": "default",
+    "background": "default"
+  },
+  "agents": {
+    "jarvis": {
+      "file": "/workspace/iron-jarvis/agents/jarvis.md",
+      "role": "primary-user-assistant"
+    },
+    "ultron": {
+      "file": "/workspace/iron-jarvis/agents/ultron.md",
+      "role": "security-and-autonomy-subagent"
+    }
+  },
+  "filesystem": {
+    "allowed_roots": [
+      "/workspace/iron-jarvis"
+    ]
+  }
+}

@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Diagnostics for the Iron JARVIS install."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def check(ok: bool, label: str, detail: str = "") -> bool:
+    mark = "PASS" if ok else "FAIL"
+    print(f"[{mark}] {label}" + (f" — {detail}" if detail else ""))
+    return ok
+
+
+WARNINGS = 0
+
+
+def warn(label: str, detail: str = "") -> None:
+    global WARNINGS
+    WARNINGS += 1
+    print(f"[WARN] {label}" + (f" — {detail}" if detail else ""))
+
+
+def http_json(url: str, timeout: float = 3.0):
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def main() -> int:
+    cfg = json.loads((ROOT / "config" / "stack.json").read_text())
+    base = f"http://{cfg.get('host', '127.0.0.1')}:{cfg.get('port', 8099)}"
+    ok = True
+
+    ok &= check(sys.version_info >= (3, 9), "python3 available", sys.version.split()[0])
+    ok &= check((ROOT / "server.py").is_file(), "server.py present")
+    ok &= check((ROOT / "ui" / "index.html").is_file(), "HUD index.html present")
+    pkg = ROOT / "ui" / "node_modules" / "@yogesharc" / "thinking-orbs" / "package.json"
+    if pkg.is_file():
+        ver = json.loads(pkg.read_text()).get("version")
+        ok &= check(True, "Thinking Orbs package installed", f"@yogesharc/thinking-orbs@{ver}")
+    else:
+        ok &= check(False, "Thinking Orbs package installed", "run npm install in ui/")
+    for agent in ("jarvis", "ultron"):
+        ok &= check((ROOT / "agents" / f"{agent}.md").is_file(), f"agent profile present: {agent}")
+    launcher = Path("/usr/local/bin/iron-jarvis")
+    if launcher.exists() or launcher.is_symlink():
+        try:
+            target = os.path.realpath(str(launcher))
+            ok &= check(target == str((ROOT / "bin" / "iron-jarvis").resolve()), "iron-jarvis launcher linked", target)
+        except OSError:
+            warn("iron-jarvis launcher unreadable")
+    else:
+        warn("iron-jarvis launcher not installed", "run scripts/install.sh")
+
+    for cfgdir in ("/root/.config/opencode/agents", "/root/.larpcode/xdg/config/opencode/agents"):
+        for agent in ("jarvis", "ultron"):
+            p = Path(cfgdir) / f"{agent}.md"
+            if p.is_symlink():
+                print(f"[PASS] profile linked: {p} -> {os.path.realpath(str(p))}")
+            elif p.exists():
+                warn(f"profile exists but is not a symlink: {p}")
+            else:
+                warn(f"profile not linked: {p}")
+
+    try:
+        health = http_json(base + "/api/health?force=1", timeout=6)
+        ok &= check(health.get("ok") is True, "server /api/health", f"v{health.get('version')} uptime {health.get('uptime_s')}s")
+        services = health.get("services") or {}
+        for name, s in services.items():
+            state = s.get("state")
+            if state in ("ok", "auth-required"):
+                print(f"[PASS] service {name}: {state}" + (f" (HTTP {s.get('status_code')}, {s.get('latency_ms')}ms)" if s.get("status_code") else ""))
+            else:
+                warn(f"service {name}: {state}", s.get("error") or s.get("url", ""))
+        ok &= check(bool(services), "service probe returned data", f"{len(services)} services")
+    except Exception as e:
+        ok &= check(False, "server /api/health", f"{type(e).__name__}: {e}")
+
+    try:
+        docs = urllib.request.urlopen(base + "/api/docs?name=README", timeout=3).read()
+        ok &= check(len(docs) > 100, "docs endpoint", f"{len(docs)} bytes")
+    except Exception as e:
+        warn("docs endpoint", str(e))
+    try:
+        orb = urllib.request.urlopen(base + "/ui/vendor/orb-core.js", timeout=3).read()
+        ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
+    except Exception as e:
+        ok &= check(False, "Thinking Orbs bundle served", str(e))
+
+    # Local STT (Hex) ------------------------------------------------------
+    stt = cfg.get("stt", {})
+    hex_bin = Path(stt.get("binary", "/usr/local/bin/hex"))
+    hex_ok = hex_bin.is_file() and os.access(hex_bin, os.X_OK)
+    if hex_ok:
+        try:
+            proc = subprocess.run([str(hex_bin), "--version"], capture_output=True, text=True, timeout=8)
+            out = (proc.stdout or proc.stderr or "").strip()
+            ok &= check(proc.returncode == 0 and out.startswith("hex "), "Hex CLI present", out or f"exit {proc.returncode}")
+        except Exception as e:
+            ok &= check(False, "Hex CLI present", f"{type(e).__name__}: {e}")
+    else:
+        ok &= check(False, "Hex CLI present", f"missing or not executable: {hex_bin}")
+    model_file = Path(stt.get("model_file", ""))
+    if model_file.is_file():
+        ok &= check(True, "Hex STT model installed", f"{model_file.name} ({model_file.stat().st_size // (1024 * 1024)} MB)")
+    else:
+        ok &= check(False, "Hex STT model installed", f"missing: {model_file}")
+    if hex_ok and model_file.is_file():
+        try:
+            proc = subprocess.run([str(hex_bin), "model", "status"], capture_output=True, text=True, timeout=20)
+            lines = [ln for ln in (proc.stdout or "").strip().splitlines() if ln.strip()]
+            line = lines[-1] if lines else ""
+            parts = line.split("\t")
+            verified = len(parts) >= 2 and parts[0] == "installed" and parts[1] == "verified"
+            ok &= check(verified, "Hex model checksum-verified", line[:120])
+        except Exception as e:
+            ok &= check(False, "Hex model checksum-verified", f"{type(e).__name__}: {e}")
+    try:
+        stt_api = http_json(base + "/api/stt", timeout=4)
+        ready = bool(stt_api.get("ok") and stt_api.get("ready"))
+        detail = f"{stt_api.get('provider')} {stt_api.get('version') or ''} · {stt_api.get('model')} · {stt_api.get('state')}".strip()
+        ok &= check(ready, "STT endpoint ready", detail)
+    except Exception as e:
+        ok &= check(False, "STT endpoint ready", f"{type(e).__name__}: {e}")
+
+    # Wiring and dedupe drift checks -------------------------------------
+    ignore = ROOT / ".gitignore"
+    if ignore.is_file():
+        ig = ignore.read_text(encoding="utf-8", errors="replace")
+        ok &= check(all(x in ig for x in ("state/", "logs/", "runtime/hex/", "ui/node_modules/")),
+                    ".gitignore protects private state and runtime")
+    else:
+        warn(".gitignore missing", "state/backups may be committed")
+
+    changelog = ROOT / "docs" / "CHANGELOG.md"
+    if changelog.is_symlink() and os.path.realpath(str(changelog)) == str((ROOT / "CHANGELOG.md").resolve()):
+        print(f"[PASS] changelog deduplicated: docs/CHANGELOG.md -> {os.readlink(str(changelog))}")
+    else:
+        warn("docs/CHANGELOG.md is not linked to ../CHANGELOG.md", "duplicate changelog")
+
+    termux_env = ROOT / "runtime" / "termux" / "env.sh"
+    ok &= check(termux_env.is_file(), "Termux env helper present")
+
+    canon_bridge = Path("/root/.antigem_bridge/larpcode")
+    opencode_bridge = Path("/root/.antigem_bridge/opencode")
+    bridge_ok = True
+    for src in sorted(p for p in canon_bridge.iterdir() if p.is_file()):
+        dst = opencode_bridge / src.name
+        if not dst.is_symlink() or os.path.realpath(str(dst)) != os.path.realpath(str(src)):
+            warn(f"bridge config not deduplicated: {dst}")
+            bridge_ok = False
+    for name in ("opencode.json", "mcp_servers.json"):
+        src = canon_bridge / name
+        dst = opencode_bridge / name
+        if not src.is_file():
+            warn(f"canonical bridge config missing: {src}")
+            bridge_ok = False
+            continue
+        if not dst.is_symlink() or os.path.realpath(str(dst)) != os.path.realpath(str(src)):
+            warn(f"bridge config not deduplicated: {dst}")
+            bridge_ok = False
+            continue
+        try:
+            text = src.read_text(encoding="utf-8")
+            doc = json.loads(text)
+            entries = doc.get("mcp", {}).get("servers", doc) if isinstance(doc, dict) else {}
+            icode = entries.get("icode", {}) if isinstance(entries, dict) else {}
+            hexmcp = entries.get("hex", {}) if isinstance(entries, dict) else {}
+            good = (
+                icode.get("url") == "http://127.0.0.1:33427/mcp"
+                and hexmcp.get("type") == "local"
+                and hexmcp.get("command") == ["/usr/local/bin/hex", "mcp"]
+                and "46159" not in text
+            )
+            if not good:
+                warn(f"bridge config endpoints drifted: {src}", "expected icode :33427/mcp + local hex MCP")
+                bridge_ok = False
+        except Exception as e:
+            warn(f"bridge config unreadable: {src}", type(e).__name__)
+            bridge_ok = False
+    ok &= check(bridge_ok, "OpenCode/larpcode bridge configs deduplicated", "shared canonical bridge files")
+
+    # Skill-derived runtime checks (security, voice, packaging, docs) ----
+    banned = re.compile(r"(shell\s*=\s*True|\beval\s*\(|\bexec\s*\(|pickle\.load|yaml\.load\s*\()")
+    scan_files = [ROOT / "server.py", ROOT / "scripts" / "doctor.py", ROOT / "bin" / "iron-jarvis"]
+    hits = []
+    for path in scan_files:
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if banned.search(line):
+                    hits.append(f"{path.relative_to(ROOT)}:{lineno}")
+    ok &= check(not hits, "Python security scan clean", "no unsafe shell/eval/exec/load calls" if not hits else ", ".join(hits[:5]))
+
+    try:
+        req = urllib.request.Request(base + "/api/fs/list?path=../../etc")
+        try:
+            urllib.request.urlopen(req, timeout=3)
+            traversal_blocked = False
+        except urllib.error.HTTPError as e:
+            traversal_blocked = e.code in (400, 403)
+        ok &= check(traversal_blocked, "filesystem API blocks path traversal")
+    except Exception as e:
+        warn("filesystem API traversal check", f"{type(e).__name__}: {e}")
+
+    try:
+        with urllib.request.urlopen(base + "/", timeout=3) as r:
+            html = r.read().decode("utf-8", "replace")
+        doc_names = sorted(set(re.findall(r'data-doc="([^"]+)"', html)))
+        missing = []
+        for name in doc_names:
+            try:
+                urllib.request.urlopen(base + "/api/docs?name=" + urllib.parse.quote(name), timeout=3).read(64)
+            except Exception:
+                missing.append(name)
+        ok &= check(bool(doc_names) and not missing, "HUD docs buttons resolve", f"{len(doc_names)} buttons" + (f"; missing: {missing}" if missing else ""))
+    except Exception as e:
+        warn("HUD docs buttons check", f"{type(e).__name__}: {e}")
+
+    try:
+        root_ok = urllib.request.urlopen(base + "/", timeout=3).status == 200
+        voice_ok = urllib.request.urlopen(base + "/voice.html", timeout=3).status == 200
+        try:
+            urllib.request.urlopen(base + "/definitely-not-a-page.html", timeout=3)
+            unknown_404 = False
+        except urllib.error.HTTPError as e:
+            unknown_404 = e.code == 404
+        ok &= check(root_ok and voice_ok and unknown_404, "HUD SPA packaging routes", "root/voice 200, unknown 404")
+    except Exception as e:
+        warn("HUD SPA packaging routes", f"{type(e).__name__}: {e}")
+
+    if not ok:
+        print("\nResult: FAILURES PRESENT")
+        return 1
+    if WARNINGS:
+        print(f"\nResult: OK (with {WARNINGS} warning{'s' if WARNINGS != 1 else ''})")
+    else:
+        print("\nResult: OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

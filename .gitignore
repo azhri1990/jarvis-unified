@@ -1,0 +1,10 @@
+# Private runtime state and logs (may contain tokens in backups, audio temp dirs)
+state/
+logs/
+runtime/hex/
+ui/node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+projects/android-control-plane/dist/
+projects/android-control-plane/local.properties

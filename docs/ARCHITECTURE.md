@@ -1,0 +1,72 @@
+# Architecture — Iron JARVIS
+
+```
+                    ┌──────────────────────────────────────┐
+                    │        JARVIS Android Shell          │
+                    │  deck.agent.app · WebView · MicFeed  │
+                    └───────────────┬──────────────────────┘
+                                    │ http://127.0.0.1:8099
+                                    ▼
+                    ┌──────────────────────────────────────┐
+                    │   /workspace/iron-jarvis/server.py   │
+                    │  HUD · state bus · wake feed sink    │
+                    │  chat proxy · health · selfheal      │
+                    └───────┬───────────────┬──────────────┘
+                            │               │
+             ┌──────────────┘               └────────────────┐
+             ▼                                               ▼
+  ┌─────────────────────┐                        ┌─────────────────────┐
+  │  Thinking Orbs UI   │                        │   OmniRoute :20128  │
+  │ @yogesharc v0.1.2   │                        │  single model GW    │
+  └─────────────────────┘                        └─────────────────────┘
+             ▲                                               ▲
+             │ state bus (/api/state)                        │ /v1/chat/completions
+             │                                               │
+  ┌──────────┴──────────┐                        ┌───────────┴─────────┐
+  │ agents/jarvis.md    │                        │ agents/ultron.md    │
+  │ primary assistant   │                        │ security subagent   │
+  └─────────────────────┘                        └─────────────────────┘
+             │                                               │
+             └───────────────┬───────────────────────────────┘
+                             ▼
+  ┌──────────────────────────────────────────────────────────────────┐
+  │  larpcode :33429 (canonical agent server)                        │
+  │  OpenCode :39715 (CLI/client)  ·  iCode MCP :33427               │
+  │  iCode agentd :33025 (phone/MCP plane)                            │
+  │  Hex MCP (local stdio) → recorded meetings (read-only)           │
+  └──────────────────────────────────────────────────────────────────┘
+             ▲
+             │ POST /api/voice/transcribe · audio /api/voice/turn
+  ┌──────────┴───────────────────────────────────────────────────────┐
+  │  Hex 3.9.1 local STT (CPU · Parakeet Unified English)            │
+  │  /usr/local/bin/hex → runtime/hex/current/hex · temp file deleted│
+  └──────────────────────────────────────────────────────────────────┘
+```
+
+## Recovery ladder and skill safeguards
+
+1. **Gateway unresponsive** — HUD `/api/health` reports `omniroute: unresponsive`, chat
+   falls back locally and prints the recovery hint. On the host/Termux side:
+   `omniroute restart` (or `omniroute serve --daemon`) → `omniroute health`.
+2. **Runtime drift** — `iron-jarvis doctor` re-verifies services, Hex STT/model checksum,
+   docs buttons, SPA packaging routes, path-traversal blocking, and static Python
+   security patterns.
+3. **State/secret safety** — `state/`, `logs/`, `runtime/hex/`, `ui/node_modules/` stay
+   gitignored; wake-watch stays metadata-only; no secrets are logged or baked into docs.
+
+Skill sources and enforcement mapping live in `docs/REBUILD-MAP.md`; mobile skill
+manifests remain read-only in shared storage rather than duplicated into the stack.
+
+## Responsibilities
+
+- **JARVIS** — user-facing assistant, HUD, chat, wake/voice surface.
+- **ULTRON** — security/autonomy subagent profile; no separate runtime.
+- **Iron Man** — HUD visual style only (cyan/gold glass panels, reticles, scanlines).
+- **Thinking Orbs** — visual agent-state indicator; state bus maps stack states to orb states.
+- **Termux** — Android terminal host; `runtime/termux/env.sh` provides CLI helpers without secrets.
+- **OpenCode/larpcode** — agent runtime; larpcode is canonical, OpenCode kept as CLI/client.
+- **iCode** — PRoot runtime, phone-control/MCP plane.
+- **OmniRoute** — one model gateway and key path.
+- **Hex** — canonical local STT provider (transcription + read-only meeting MCP). Wake-watch
+  microphone chunks stay metadata-only; only explicit uploads/turns are transcribed, via a
+  temp file that is deleted immediately.

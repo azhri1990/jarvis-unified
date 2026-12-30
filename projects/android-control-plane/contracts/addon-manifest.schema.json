@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://icode.dev/schemas/addon-manifest-v1.json",
+  "title": "Android Control Plane Add-On Manifest v1",
+  "type": "object",
+  "required": ["id", "name", "version", "kind", "entrypoint", "permissions"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "kind": { "enum": ["tool", "panel", "service", "language-server"] },
+    "description": { "type": "string" },
+    "entrypoint": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["http", "tmux-session", "proot-binary", "local-script"] },
+        "url": { "type": "string" },
+        "session": { "type": "string" },
+        "binary": { "type": "string" },
+        "script": { "type": "string" },
+        "args": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": { "enum": ["network", "filesystem", "pty", "proot", "wrapper", "secrets-read"] }
+    },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "minSdk": { "type": "integer" },
+        "minWrapperVersion": { "type": "string" },
+        "hostCapabilities": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "enabled": { "type": "boolean", "default": true }
+  }
+}

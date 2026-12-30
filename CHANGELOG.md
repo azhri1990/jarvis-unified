@@ -1,0 +1,152 @@
+# Changelog
+
+## 1.0.0 — 2026-12-30
+
+- Installed unified Iron JARVIS stack at `/workspace/iron-jarvis`.
+- Added stdlib-only `server.py` on `127.0.0.1:8099` with APK-compatible endpoints:
+  `/api/health`, `/api/state`, `/api/chat`, `/api/voice/wake-watch`,
+  `/api/voice/wake-watch/feed-audio`, `/api/voice/wake`, `/api/selfheal/status`,
+  `/api/selfheal/last`, `/api/docs`, `/api/fs/list`, plus SPA pages.
+- Added Iron Man HUD (`ui/index.html`, `ui/hud.css`, `ui/hud.js`) using the real
+  `@yogesharc/thinking-orbs@0.1.2` vanilla renderer (`mountOrb`).
+- Installed `@yogesharc/thinking-orbs@0.1.2` under `ui/node_modules`.
+- Added JARVIS and ULTRON agent profiles in `agents/`; linked them into
+  OpenCode (`/root/.config/opencode/agents/`) and larpcode
+  (`/root/.larpcode/xdg/config/opencode/agents/`).
+- Added `bin/iron-jarvis` CLI and `/usr/local/bin/iron-jarvis` symlink.
+- Added `scripts/doctor.py`, `scripts/install.sh`, `runtime/termux/env.sh`.
+- Added docs: `README.md`, `CHANGELOG.md`, `docs/REBUILD-MAP.md`,
+  `docs/device-map.md`, `docs/ARCHITECTURE.md`.
+- Chat routes to OmniRoute `127.0.0.1:20128`; when the gateway is unresponsive
+  the server returns an explicit degraded fallback and sets orb state `waiting`.
+
+### Post-install reconciliation (2026-12-30)
+
+- Fixed CLI root resolution through the `/usr/local/bin/iron-jarvis` symlink and
+  widened `status` health-check timeouts so a slow OmniRoute probe does not
+  falsely report the HUD as unreachable.
+- Reconciled `server.py` with `config/stack.json` (`orb_map` / `orb_variants`,
+  normalized service states, `/api/status`, docs `architecture` mapping).
+- Removed stale unused files (`ui/style.css`, old `state/runtime.json`, `__pycache__`).
+- Deduplicated bridge MCP config: symlinked
+  `/root/.antigem_bridge/opencode/{opencode.json,mcp_servers.json}` to the
+  canonical larpcode configs (`http://127.0.0.1:33427/mcp`), retiring the dead
+  `:46159` endpoint and its invalid token; originals backed up under
+  `state/backups/`.
+- Verified `jarvis`/`ultron` agent discovery via live `/api/agent` on both
+  OpenCode `:39715` and larpcode `:33429`.
+
+### Hex local STT integration (2026-12-30)
+
+- Installed signed Hex `3.9.1` Linux ARM64 CLI under
+  `runtime/hex/versions/3.9.1/hex` after verifying manifest size, SHA-256, and
+  Ed25519 signature; wrapper `/usr/local/bin/hex` pins Hex data/config to
+  `runtime/hex` to avoid larpcode XDG collisions.
+- Installed and checksum-verified the default `Parakeet Unified English` model
+  (`parakeet-unified-en-0.6b-Q8_0.gguf`, CPU-only inference).
+- Added `stt` block to `config/stack.json` (provider `hex`, binary, support dir,
+  model, language, timeout, 10 MiB audio limit, supported formats).
+- Added `GET /api/stt` and `POST /api/voice/transcribe` (raw bytes or JSON
+  `audio_base64`/`audio_b64`/`audio`, optional `filename`/`language`; 413/400/503/
+  504/502 errors). Temp audio files in `state/tmp/` are always deleted.
+- Extended `POST /api/voice/turn` to transcribe uploaded audio when no text is
+  supplied, returning `transcript`, `input_source`, and STT metadata alongside
+  the chat reply.
+- Added HUD STT status (engine/model/version) and a local Hex file-upload panel.
+- Added `iron-jarvis transcribe [--language CODE] FILE` CLI command (exit 4 on
+  no speech) and Hex binary/model/endpoint checks in `iron-jarvis doctor`.
+- Registered `hex mcp` as a local MCP server in the canonical shared
+  larpcode/OpenCode config; prior configs backed up under
+  `state/backups/hex-mcp-*`.
+- Verified end-to-end: silence → `no-speech`, generated speech
+  `"Hello Jarvis, status check."` → transcript `"Hello Jarvis, status check"`,
+  and `hex mcp` exposes read-only meeting tools. Wake-watch feed remains
+  metadata-only and never stores or transcribes audio.
+
+### Deep audit remediation (2026-12-30)
+
+- SPA compatibility: all 48 `.html` routes referenced by the JARVIS APK now return the
+  unified HUD (200) instead of 404; legacy self-heal routes map to the self-heal view.
+- Hardened `server.py`: serialized Hex transcriptions with a lock, removed an unused
+  walrus variable, and closed the connection on oversized request bodies to avoid
+  HTTP/1.1 keep-alive desync (413 now sends `Connection: close`).
+- Hardened `iron-jarvis start`: wider health timeout, verifies the responding server is
+  iron-jarvis, and replaces a stale/unresponsive PID instead of failing to bind.
+- `scripts/doctor.py` now reports `Result: OK` only when there are zero warnings and
+  counts warnings otherwise.
+- Deduplicated docs: `docs/CHANGELOG.md` is a symlink to `../CHANGELOG.md`; rewrote
+  `docs/REBUILD-MAP.md` for the symlinked OpenCode/larpcode MCP config, `hex` MCP
+  server, Hex wrapper step, and secret-bearing paths. README updated for healthy
+  OmniRoute and pre-provisioned Hex prerequisites.
+- Added `.gitignore` excluding `state/` (token-bearing backups), `logs/`,
+  `runtime/hex/`, `ui/node_modules/`, and Python caches.
+
+
+### Deep unified pass (2026-12-30)
+
+- Added live mobile deep-pass data to `docs/device-map.md`: current device state,
+  phone-control policy matrix, active-notification metadata counts (no content),
+  OpenCode native/WebAPK duplicate identity, Termux-side `opencode-idle` hook, full
+  localhost listener scan, and canonical listener ownership.
+- Wired `ARCHITECTURE` into the HUD docs panel alongside README, REBUILD-MAP,
+  CHANGELOG, and DEVICE MAP.
+- Extended `scripts/install.sh` to idempotently reconcile OpenCode bridge config
+  symlinks to the canonical larpcode MCP configs (with backup of any regular file).
+- Extended `scripts/doctor.py` with dedupe/wiring drift checks: `.gitignore` coverage,
+  `docs/CHANGELOG.md` symlink, Termux env helper, and shared MCP config symlinks with
+  `icode :33427/mcp` + local `hex` MCP and no retired `:46159` endpoint.
+- Removed duplicate temporary audit artifacts from `/tmp`; canonical docs/configs remain
+  the single owners. The duplicate Chrome OpenCode WebAPK uninstall was initiated but
+  Android did not confirm it (package re-verified installed); it and the user-active
+  Termux-native OpenCode CLI session sharing OmniRoute were left untouched and documented
+  as manual follow-ups.
+
+### Broad source sweep (2026-12-30)
+
+- Surveyed local research corpus (`/storage/emulated/0/Documents/opencode-catalog`,
+  1,117 catalog entries), OmniRoute v3.8.50/v3.8.51 source snapshots (including the
+  redundant nested v3.8.50 copy), GitNomad JARVIS reference repos, the Download APK
+  catalog (175 AgentDeck builds + `jarvis-v0.5.0-900.apk`), the canonical larpcode
+  session DB, Termux config, Hex meetings, Notion/local-corpus MCP endpoints, and web
+  references for OmniRoute, OpenCode PTY, Hex, Termux `RUN_COMMAND`, and Thinking Orbs.
+- Recorded the inventory and canonical/reference distinctions in `docs/device-map.md`
+  and the ownership table in `docs/REBUILD-MAP.md`; no new docs or runtime copies added.
+- Confirmed Termux `RUN_COMMAND` remains unusable from iCode (needs `String[]` args),
+  Termux private rootfs is unreadable, Hex/Notion/local-corpus sources are empty or
+  unreachable, and the legacy OpenCode DB is a 4 KB placeholder while larpcode's DB is
+  canonical.
+- Observed OmniRoute intermittently accepting TCP while timing out on HTTP; at sweep end
+  HUD health was `degraded: true` (`omniroute: unresponsive`) and chat returned the
+  graceful local fallback. No PRoot-visible process exists to restart it.
+
+### Mobile skill sweep + redesign (2026-12-30)
+
+- Deep-scanned shared storage for `.md`/`SKILL.md`: found 5 Jarvis domain skills in
+  `GitNomad/.../amanimran786-jarvis-ai/.claude/skills/`, 3 review/triage skills in
+  `isair-jarvis/.claude/skills/`, and 45 OmniRoute `SKILL.md` manifests; `Operit/skills/`
+  is empty. Skills remain read-only in place; enforcement mapping recorded in
+  `docs/REBUILD-MAP.md`.
+- Applied skill rules to runtime: `doctor` now scans stack Python/CLI for
+  `shell=True`/`eval`/`exec`/unsafe load patterns, asserts `/api/fs/list` blocks path
+  traversal, verifies all HUD docs buttons resolve, and checks root/voice SPA routes plus
+  unknown-route 404 (packaging/security/testing/voice skills).
+- Applied OmniRoute `cli-serve`/`cli-health` recovery guidance to chat's degraded reply,
+  README, and architecture: host-side `omniroute restart` / `serve --daemon` then
+  `omniroute health`.
+- Updated architecture with the recovery ladder and redesigned rebuild map with an
+  applied-skill matrix while keeping the stack stdlib-only (per `ponytail`).
+
+### Termux / OpenCode import + Gate 1 / Gate 5 (2026-12-30)
+
+- Imported 23 `android-control-plane` source/config/contract files, the debug APK
+  (`dist/android-control-plane-debug.apk`), `GATE1_AUDIT.md`, and `gate1_and_bridge.sh`
+  into `projects/android-control-plane/`, plus `runtime/termux/bashrc`; build caches and
+  runtime state excluded. Registered paths in `config/stack.json` and gitignore.
+- Applied Gate 1 lean audit in Termux via `/bridge/exec` with backups: 15 non-essential
+  MCP servers disabled, plugins reduced from 5 to 2; `allow_fallback` and keyless combos
+  preserved.
+- Gate 5 bridge verified live on `:8788/bridge/health` (`status: ok`, Termux, 4 tmux
+  sessions, 1 PTY); PTY WebSocket verified with isolated `jarvis_verify` session
+  (`JARVIS_PTY_OK`, cleaned up); debug APK installed as `dev.icode.controlplane` v0.1.0.
+  App did not stay in foreground during UI check; bridge later went unresponsive again.
+- Verified OpenCode v2.7.0 and larpcode v1.1.1 installed in PRoot.
