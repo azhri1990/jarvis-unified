@@ -3,7 +3,7 @@
 
 Reverse-engineered from the portable observe -> plan -> act contract of
 Anil-matcha/open-skydive and walidboulanouar/freefall (both MIT), mapped onto
-iCode's phone-control MCP tools on 127.0.0.1:33427/mcp. Stdlib only.
+iCode's phone-control MCP tools on 127.0.0.1:33609/mcp. Stdlib only.
 
 Default is dry-run; --execute is required for any mutating phone action.
 Credentials are read from the canonical bridge config and never printed.
@@ -36,7 +36,7 @@ class McpClient:
     def __init__(self, timeout: float = 12.0):
         cfg = json.loads(BRIDGE.read_text())
         entry = cfg.get("mcp", {}).get("servers", cfg).get("icode", {})
-        self.url = entry.get("url", "http://127.0.0.1:33427/mcp")
+        self.url = entry.get("url", "http://127.0.0.1:33609/mcp")
         self.auth = (entry.get("headers") or {}).get("Authorization", "")
         self.timeout = timeout
         self.session: str | None = None

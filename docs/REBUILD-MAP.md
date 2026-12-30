@@ -29,7 +29,7 @@ The script is idempotent and performs:
 |---|---|---|
 | Model gateway | OmniRoute `127.0.0.1:20128` (`/api/health`, `/v1`) | plaintext copies in `.gga` and research notes (rotate keys; do not reuse) |
 | Agent server | larpcode `127.0.0.1:33429` | OpenCode `:39715` kept as CLI/client server with separate credentials |
-| MCP client config | `/root/.antigem_bridge/larpcode/{opencode.json,mcp_servers.json}` (`http://127.0.0.1:33427/mcp` + local `hex` stdio MCP) | `/root/.antigem_bridge/opencode/{opencode.json,mcp_servers.json}` are symlinks to the canonical files; old `:46159` endpoint retired; originals under `state/backups/` |
+| MCP client config | `/root/.antigem_bridge/larpcode/{opencode.json,mcp_servers.json}` (`http://127.0.0.1:33609/mcp` + local `hex` stdio MCP) | `/root/.antigem_bridge/opencode/{opencode.json,mcp_servers.json}` are symlinks to the canonical files; old `:46159` endpoint retired; originals under `state/backups/` |
 | Local STT | Hex `3.9.1` CLI at `/usr/local/bin/hex` → `runtime/hex/current/hex`, model `Parakeet Unified English` | `GET /api/stt`, `POST /api/voice/transcribe`, audio `POST /api/voice/turn`, `iron-jarvis transcribe` |
 | Hex MCP | `hex mcp` local stdio server registered in both canonical configs | read-only meeting transcript tools (`list_meetings`, `search_transcripts`, `get_transcript`, `get_meeting_notes`, `get_chapters`) |
 | Session DB | `/root/.larpcode/xdg/data/opencode/opencode.db` | legacy `/root/.local/share/opencode/opencode.db` (not deleted) |
@@ -39,7 +39,7 @@ The script is idempotent and performs:
 | Iron Man | HUD visual language (`ui/hud.css`) | no separate codebase |
 | Thinking Orbs | `@yogesharc/thinking-orbs` + `/ui/vendor/orb-core.js` | single state adapter in server `/api/state` |
 | Termux env | `runtime/termux/env.sh` | source from Termux `.bashrc`; no duplicate secrets |
-| Phone control | iCode agentd `:33025` + MCP `:33427` | Termux:API only for Termux-local hooks |
+| Phone control | iCode agentd `:33025` + MCP `:33609` | Termux:API only for Termux-local hooks |
 | JARVIS reference repos | read-only on `/storage/emulated/0/Download/GitNomad` | not copied into the stack |
 | OmniRoute source snapshots | read-only v3.8.50/v3.8.51 under `/storage/emulated/0/Download` | nested duplicate v3.8.50 clone is redundant; neither is the live gateway |
 | Research corpus | read-only `/storage/emulated/0/Documents/opencode-catalog` | historical notes only; secret-bearing `research/openclaude.md` never copied/echoed |

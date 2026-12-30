@@ -197,3 +197,14 @@
   `iron-jarvis skydive · dry-run`, and host-side OmniRoute recovery steps.
 - Versioned static asset URLs (`?v=1.0.1`) to defeat APK WebView caching; verified live
   in `deck.agent.app` after clearing its cached page data.
+
+### iCode MCP rebind + service recovery (2026-12-30)
+
+- iCode restarted its MCP/agentd plane, re-binding MCP from `:33427` to `:33609` and
+  temporarily stopping `icode-agentd :33025`, `larpcode :33429`, and `opencode :39715`.
+- Reconciled canonical bridge configs (already updated by iCode) and all active stack
+  references to `:33609/mcp`; made `doctor.py` port-agnostic for loopback `/mcp` so
+  future iCode rebinds do not register as config drift.
+- Restarted `icode-agentd :33025`, `larpcode :33429`, `opencode :39715`, and HUD `:8099`.
+  `doctor` = OK (1 warning: OmniRoute unresponsive); Skydive adapter `observe` verified
+  against `:33609/mcp`.

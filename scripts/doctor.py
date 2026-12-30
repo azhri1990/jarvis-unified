@@ -175,14 +175,16 @@ def main() -> int:
             entries = doc.get("mcp", {}).get("servers", doc) if isinstance(doc, dict) else {}
             icode = entries.get("icode", {}) if isinstance(entries, dict) else {}
             hexmcp = entries.get("hex", {}) if isinstance(entries, dict) else {}
+            icode_url = str(icode.get("url") or "")
             good = (
-                icode.get("url") == "http://127.0.0.1:33427/mcp"
+                icode_url.startswith("http://127.0.0.1:")
+                and icode_url.endswith("/mcp")
                 and hexmcp.get("type") == "local"
                 and hexmcp.get("command") == ["/usr/local/bin/hex", "mcp"]
                 and "46159" not in text
             )
             if not good:
-                warn(f"bridge config endpoints drifted: {src}", "expected icode :33427/mcp + local hex MCP")
+                warn(f"bridge config endpoints drifted: {src}", "expected loopback icode /mcp + local hex MCP")
                 bridge_ok = False
         except Exception as e:
             warn(f"bridge config unreadable: {src}", type(e).__name__)

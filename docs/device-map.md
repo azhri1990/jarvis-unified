@@ -11,7 +11,7 @@ decisions live in `docs/REBUILD-MAP.md`; architecture responsibilities live in
 | 8099 | Iron JARVIS HUD/API | `/workspace/iron-jarvis/server.py` | JARVIS APK default `http://127.0.0.1:8099/` |
 | 20128 | OmniRoute | existing `127.0.0.1:20128` | single model gateway; `/v1/chat/completions` |
 | 33025 | iCode agentd | `/usr/local/bin/icode-agentd` | phone/MCP control plane |
-| 33427 | iCode MCP | existing service | canonical MCP endpoint (`/mcp`) |
+| 33609 | iCode MCP | existing service | canonical MCP endpoint (`/mcp`); re-bound from `:33427` on iCode restart |
 | 33429 | larpcode server | `/root/.larpcode/bin/larpcode serve` | canonical agent runtime |
 | 39715 | OpenCode server | `/root/.opencode/bin/opencode serve` | CLI/client server |
 | 20129–20130 | OmniRoute aux | existing | untouched |

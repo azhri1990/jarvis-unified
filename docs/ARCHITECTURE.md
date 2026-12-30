@@ -31,7 +31,7 @@
                              ▼
   ┌──────────────────────────────────────────────────────────────────┐
   │  larpcode :33429 (canonical agent server)                        │
-  │  OpenCode :39715 (CLI/client)  ·  iCode MCP :33427               │
+  │  OpenCode :39715 (CLI/client)  ·  iCode MCP :33609               │
   │  iCode agentd :33025 (phone/MCP plane)                            │
   │  Hex MCP (local stdio) → recorded meetings (read-only)           │
   └──────────────────────────────────────────────────────────────────┘
@@ -55,7 +55,7 @@ that contract on Android without macOS/Windows APIs:
 |---|---|
 | `ax.query` / `ax.elements` | iCode MCP `phone_screen` / `phone_look` (Set-of-Mark numbered elements) |
 | `WireCommand` tap/type/key/scroll | allowlisted `phone_tap`, `phone_type`, `phone_fill`, `phone_key`, `phone_scroll`, `phone_drag`, `phone_actions` |
-| `live` | `phone_screen` / `phone_foreground` polling via `:33427/mcp` |
+| `live` | `phone_screen` / `phone_foreground` polling via `:33609/mcp` |
 | `voice.out` / `say` | J.A.R.V.I.S. voice identity (`en-GB`, spoken replies `InBubble`) + HUD chat |
 | `drive` / `guide` / `dry-run` | default `dry-run`; `--execute` required for any mutating action; destructive tools excluded |
 

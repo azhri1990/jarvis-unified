@@ -27,7 +27,7 @@
       "role": "phone-control-plane"
     },
     "icode_mcp": {
-      "url": "http://127.0.0.1:33427",
+      "url": "http://127.0.0.1:33609",
       "health_path": "/mcp",
       "role": "mcp-tool-server"
     },

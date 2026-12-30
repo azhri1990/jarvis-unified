@@ -9,7 +9,7 @@ project installed in iCode.
 - **Launcher:** `iron-jarvis` → `/usr/local/bin/iron-jarvis`
 - **Model gateway:** OmniRoute `http://127.0.0.1:20128` (single canonical provider)
 - **Agent runtime:** larpcode `:33429` (canonical) + OpenCode CLI/server `:39715`
-- **Phone / MCP plane:** iCode agentd `:33025`, iCode MCP `:33427`
+- **Phone / MCP plane:** iCode agentd `:33025`, iCode MCP `:33609`
 - **Local STT:** Hex `3.9.1` (signed Linux ARM64 CLI) with `Parakeet Unified English`
 - **Voice identity:** J.A.R.V.I.S. (`en-GB`, calm British male cadence); iCode Android
   speech set to `en-GB` with `spoken_replies: InBubble`. Android's specific TTS voice
@@ -159,7 +159,7 @@ it in a `finally` block; audio is never logged or retained. Audio larger than
 - Existing services were not stopped or deleted. The OpenCode bridge configs
   (`/root/.antigem_bridge/opencode/{opencode.json,mcp_servers.json}`) were
   repointed via symlink to the canonical larpcode bridge configs so both share
-  one MCP endpoint (`http://127.0.0.1:33427/mcp`) and one credential; backups
+  one MCP endpoint (`http://127.0.0.1:33609/mcp`) and one credential; backups
   of the originals are in `state/backups/`. Running services pick this up on
   their next config reload/restart.
 - Agent discovery verified live in both OpenCode `:39715` and larpcode `:33429`:
