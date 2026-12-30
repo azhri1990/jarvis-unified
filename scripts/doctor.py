@@ -104,8 +104,12 @@ def main() -> int:
     particles_js = urllib.request.urlopen(base + "/ui/hud-particles.js", timeout=3).read().decode("utf-8", "replace")
     anim_css = urllib.request.urlopen(base + "/ui/hud.css?v=2.0.0", timeout=3).read().decode("utf-8", "replace")
     ok &= check("mcu-greeting" in ref_html and "mcu-bars" in ref_html and "N = 900" in particles_js
-                and "mcu-pill-pulse" in anim_css,
-                "MCU reference HUD + plasma animations", "greeting, metric bars, 900-particle filaments, pulse")
+                and "mcu-pill-pulse" in anim_css and "mcu-degraded" in ref_html
+                and "FIX CONNECTION" in ref_html,
+                "MCU reference HUD + plasma animations", "greeting, metric bars, 900-particle filaments, recovery banner")
+    recover = Path("/storage/emulated/0/Download/termux-config/jarvis_recover.sh")
+    ok &= check(recover.is_file() and "Unified core boot check" in recover.read_text(encoding="utf-8", errors="replace"),
+                "Termux recovery boot check", "HUD/OmniRoute/bridge status")
     try:
         mem = json.loads(urllib.request.urlopen(base + "/api/memory", timeout=3).read())
         skl = json.loads(urllib.request.urlopen(base + "/api/skills", timeout=3).read())

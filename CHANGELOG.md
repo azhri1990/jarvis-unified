@@ -443,6 +443,12 @@
   two-line state pill, Screen Sharing / Memories / Language tiles, `en-GB` ↔ `bn-IN`
   TTS language via `Prefs` / `TtsEngine` / `JarvisNative.setTtsLanguage` / `mcu://language`.
 - `config/stack.json` voice adds `user_name` + `languages`; `/api/policy` exposes both.
-- APK v3.3.0 (versionCode 11, 111,308 bytes / 108.7 KiB) built & `apksigner verify` clean
-  (install pending user approval); doctor adds reference HUD + plasma animation check.
+- APK v3.3.0 (versionCode 11, 111,308 bytes / 108.7 KiB) built, `apksigner verify` clean,
+  installed & launched after approval; doctor adds reference HUD + plasma animation check.
+- Verified OmniRoute `:20128` accepts TCP but times out on `/`, `/health`, `/api/health`,
+  `/v1/health`, `/dashboard` — host-side stuck process, not a health-path mismatch.
+- Voice turn graceful `no_speech` verified with local synthetic WAV (`audio_retained: false`).
+- Added HUD animated link-state dot + degraded-service recovery banner (`FIX CONNECTION`
+  re-runs `/api/selfheal/run` and shows the Termux recovery command); extended
+  `/sdcard/Download/termux-config/jarvis_recover.sh` with a final 3-endpoint boot check.
 - `doctor.py` adds RRF-5, unified core, Context Bridge, and 6-theme checks: `OK (1 warning)`.

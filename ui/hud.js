@@ -667,6 +667,11 @@ async function mcuAction(action) {
   if (pill) pill.textContent = action.toUpperCase();
   try {
     if (action === "theme") { applyMcuTheme(MCU_THEMES[(MCU_THEMES.indexOf(mcuTheme) + 1) % MCU_THEMES.length]); return mcuDrawer("HUD THEME", "Palette: " + THEME_LABELS[mcuTheme]); }
+    if (action === "reconnect") {
+      try { await fetch("/api/selfheal/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (_) {}
+      refreshHealth();
+      return mcuDrawer("FIX CONNECTION", "Self-heal probe re-run. If OmniRoute remains unresponsive, on the Termux host run:\nbash /sdcard/Download/termux-config/jarvis_recover.sh");
+    }
     if (action === "language") {
       applyHudLang(hudLang === "en-GB" ? "bn-IN" : "en-GB");
       return mcuDrawer(" LANGUAGE / VOICE", `TTS language: ${LANG_LABELS[hudLang]} (${hudLang})`);
@@ -955,7 +960,21 @@ refreshHealth = async function () {
     const ok = Object.values(h.services || {}).filter(s => s.state === "ok" || s.state === "auth-required").length;
     if (hero) hero.textContent = h.degraded ? `${ok}/${Object.keys(h.services || {}).length} NOMINAL` : "ALL SYSTEMS NOMINAL";
     if (sub) sub.textContent = `${String(h.version || "1.0.0").toUpperCase()} · UPTIME ${Math.round((h.uptime_s || 0) / 60)} MIN · J.A.R.V.I.S. // ULTRON`;
-  } catch (_) {}
+    const dot = $("#mcu-link-dot"), banner = $("#mcu-degraded"), btxt = $("#mcu-degraded-text");
+    const issues = (h.issues || []).map(i => i.service || i.name || "service");
+    if (dot) {
+      dot.className = "mcu-link-dot" + (h.degraded ? " degraded" : "");
+      dot.textContent = h.degraded ? "●" : "●";
+    }
+    if (banner) {
+      banner.hidden = !h.degraded;
+      if (btxt && h.degraded) btxt.textContent = `Local link degraded: ${issues.join(", ")} unresponsive — fast-path still active.`;
+    }
+  } catch (_) {
+    const dot = $("#mcu-link-dot"), banner = $("#mcu-degraded");
+    if (dot) dot.className = "mcu-link-dot offline";
+    if (banner) { banner.hidden = false; const t = $("#mcu-degraded-text"); if (t) t.textContent = "HUD server unreachable — retrying…"; }
+  }
 };
 
 if ("EventSource" in window) {

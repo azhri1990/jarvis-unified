@@ -749,6 +749,18 @@ footer.footer { bottom: 62px; }
 .mcu-greeting { flex: 1; min-width: 0; }
 .mcu-greeting-title { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcu-greeting-bar .topbar-right { gap: 8px; }
+.mcu-link-dot { font-size: 12px; color: var(--green); animation: mcu-dot-pulse 1.8s ease-in-out infinite; }
+.mcu-link-dot.degraded { color: var(--gold); }
+.mcu-link-dot.offline { color: var(--red); }
+@keyframes mcu-dot-pulse { 0%,100% { opacity: .45; } 50% { opacity: 1; text-shadow: 0 0 10px currentColor; } }
+.mcu-degraded {
+  position: sticky; top: 58px; z-index: 25;
+  display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
+  padding: 7px 12px; font-family: var(--mono); font-size: 10px; letter-spacing: .06em;
+  color: var(--gold); background: rgba(34, 22, 8, 0.94);
+  border-bottom: 1px solid rgba(255, 195, 77, 0.35);
+}
+.mcu-degraded[hidden] { display: none; }
 
 .orb-state-wrap { display: flex; flex-direction: column; align-items: center; margin-top: -4px; }
 .orb-state {
