@@ -705,8 +705,7 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
         err = f"gateway unreachable: {type(e).__name__}: {str(e)[:120]}"
         fallback = offline_reply(agent, message, err)
         # Stream fallback sentence-by-sentence for consistent UX.
-        import re as _re
-        chunks = _re.split(r"(?<=[.!?\n])\s+", fallback)
+        chunks = re.split(r"(?<=[.!?\n])\s+", fallback)
         for ch in chunks:
             if cancel.is_set():
                 return False, "".join(full), "stopped"
