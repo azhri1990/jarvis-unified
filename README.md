@@ -48,8 +48,14 @@ via the right-edge `‹` handle.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-3.8.8.apk
+# signed APK: dist/JarvisDeck-3.8.8.apk + dist/build-manifest.json
 ```
+
+Version is single-sourced from `config/stack.json` (`version` + `version_code`): `build.sh`
+generates `src/com/ironjarvis/deck/VersionInfo.java`, syncs `AndroidManifest.xml`, removes
+stale `JarvisDeck-*.apk` files from `dist/`, and writes `dist/build-manifest.json`
+(exact `bytes` and `sha256`). `scripts/doctor.py` enforces manifest↔`stack.json` agreement,
+single-APK presence, exact byte size, sha256, and `aapt2` badging.
 
 Streaming SSE chat + STOP/barge-in (`/api/chat/stream`, `/api/stop`), interactive T2/T3
 approval cards (`/api/approvals`), 50-step undo (`/api/undo`), action audit (`/api/audit`),

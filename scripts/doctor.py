@@ -2,6 +2,7 @@
 """Diagnostics for the Iron JARVIS install."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -82,6 +83,10 @@ def main() -> int:
             else:
                 warn(f"service {name}: {state}", s.get("error") or s.get("url", ""))
         ok &= check(bool(services), "service probe returned data", f"{len(services)} services")
+        gq = health.get("gateway_quota") or {}
+        ok &= check(isinstance(gq.get("used_last_hour"), int) and gq.get("hourly_limit", 0) > 0,
+                    "gateway_quota meter exposed",
+                    f"Kilo {gq.get('used_last_hour')}/{gq.get('hourly_limit')} · fb {gq.get('fallback_attempts_last_hour')}")
     except Exception as e:
         ok &= check(False, "server /api/health", f"{type(e).__name__}: {e}")
 
@@ -95,10 +100,33 @@ def main() -> int:
         ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
     except Exception as e:
         ok &= check(False, "Thinking Orbs bundle served", str(e))
-    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.8.8.apk"
-    if apk.is_file():
-        sz = apk.stat().st_size
-        ok &= check(sz == 111308, "APK exact size", f"{sz:,} bytes ({sz / 1024:.1f} KiB)")
+    dist_dir = ROOT / "projects" / "jarvis-apk" / "dist"
+    try:
+        bm = json.loads((dist_dir / "build-manifest.json").read_text(encoding="utf-8"))
+        exp_name = f"JarvisDeck-{cfg.get('version')}.apk"
+        ver_ok = (bm.get("version") == cfg.get("version")
+                  and int(bm.get("version_code", -1)) == int(cfg.get("version_code", -2))
+                  and bm.get("apk") == exp_name)
+        ok &= check(ver_ok, "APK build manifest matches stack.json",
+                    f"stack {cfg.get('version')} ({cfg.get('version_code')}) vs manifest {bm.get('version')} ({bm.get('version_code')})")
+        apks = sorted(p.name for p in dist_dir.glob("JarvisDeck-*.apk"))
+        ok &= check(apks == [exp_name], "Single canonical APK in dist/", ", ".join(apks) or "none")
+        raw = (dist_dir / str(bm["apk"])).read_bytes()
+        sz = len(raw)
+        digest = hashlib.sha256(raw).hexdigest()
+        ok &= check(sz == int(bm.get("bytes", -1)) and digest == bm.get("sha256"),
+                    "APK exact bytes + sha256",
+                    f"{sz:,} bytes ({sz / 1024:.1f} KiB) · sha256 {digest[:12]}…")
+        aapt2 = Path(os.environ.get("ANDROID_SDK_ROOT", "/root/Android/Sdk")) / "build-tools" / "36.0.0" / "aapt2"
+        if aapt2.is_file():
+            p = subprocess.run([str(aapt2), "dump", "badging", str(dist_dir / bm["apk"])],
+                               capture_output=True, text=True, timeout=15)
+            line = next((ln for ln in p.stdout.splitlines() if ln.startswith("package: ")), "")
+            badging_ok = (f"versionCode='{cfg.get('version_code')}'" in line
+                          and f"versionName='{cfg.get('version')}'" in line)
+            ok &= check(badging_ok, "APK aapt2 badging version", line[:140])
+    except Exception as e:
+        ok &= check(False, "APK manifest/integrity check", f"{type(e).__name__}: {e}")
     ref_html = urllib.request.urlopen(base + "/", timeout=3).read().decode("utf-8", "replace")
     hud_js = urllib.request.urlopen(base + "/ui/hud.js?v=2.0.0", timeout=3).read().decode("utf-8", "replace")
     particles_js = urllib.request.urlopen(base + "/ui/hud-particles.js", timeout=3).read().decode("utf-8", "replace")
@@ -206,7 +234,7 @@ def main() -> int:
         ok &= check(False, "streaming chat + STOP registry", str(e))
 
     for script, label in (("test_skills_ppc.py", "Skill PPC/distillation unit tests"),
-                          ("test_gateway.py", "Gateway fallback/stream/MODE_HINTS unit tests")):
+                          ("test_gateway.py", "Gateway/quota/HN unit tests")):
         try:
             p = subprocess.run([sys.executable, str(ROOT / "scripts" / script)],
                                capture_output=True, text=True, timeout=45)

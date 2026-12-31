@@ -235,13 +235,17 @@ async function refreshHealth() {
     }
     const list = $("#service-list");
     if (list && data.services) {
+      const gq = data.gateway_quota || null;
       list.innerHTML = Object.values(data.services).map((s) => {
         const badgeCls = ["ok", "auth-required", "unresponsive", "degraded", "down"].includes(s.state) ? s.state : "degraded";
         const extra = s.state === "auth-required" ? " · auth" : "";
+        const quota = gq && s.name === "omniroute"
+          ? ` · Kilo ${gq.used_last_hour}/${gq.hourly_limit}/h · fallback ${gq.fallback_attempts_last_hour}`
+          : "";
         return `<div class="service-item">
           <div class="service-name">${esc(s.name)} <span style="color:var(--muted);font-size:9px">:${esc(String((s.url || "").split(":").pop()))}</span></div>
           <div class="badge ${badgeCls}">${esc(String(s.state).toUpperCase() + extra)}</div>
-          <div class="service-role">${esc(s.role || "")}${s.latency_ms != null ? ` · ${s.latency_ms}ms` : ""}${s.error ? ` · ${esc(s.error)}` : ""}</div>
+          <div class="service-role">${esc(s.role || "")}${s.latency_ms != null ? ` · ${s.latency_ms}ms` : ""}${quota ? esc(quota) : ""}${s.error ? ` · ${esc(s.error)}` : ""}</div>
         </div>`;
       }).join("");
     }

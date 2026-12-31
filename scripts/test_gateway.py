@@ -249,11 +249,107 @@ def test_mode_hints_http() -> None:
             server.CHAT_HISTORY[:] = orig_hist
 
 
+def test_quota_and_hn() -> None:
+    saved_calls = list(server._GW_CALLS)
+    saved_fbs = list(server._GW_FALLBACKS)
+    saved_cache = dict(server._HN_CACHE)
+    real_urlopen = server.urllib.request.urlopen
+    try:
+        now = time.time()
+        server._GW_CALLS[:] = [now - 3700, now - 10]
+        server._GW_FALLBACKS[:] = [now - 3700, now - 20]
+        q = server.gateway_quota_payload()
+        assert q["used_last_hour"] == 1 and q["fallback_attempts_last_hour"] == 1, q
+        assert q["remaining_estimate"] == q["hourly_limit"] - 1, q
+
+        server._record_gateway_attempt("kg/kilo-auto/free", is_fallback=False)
+        server._record_gateway_attempt("aihorde/koboldcpp/Llama-3.2-3B-Instruct", is_fallback=True)
+        q = server.gateway_quota_payload()
+        assert q["used_last_hour"] == 2 and q["fallback_attempts_last_hour"] == 2, q
+
+        # Verify call_gateway records Kilo attempt + fallback attempt end-to-end.
+        server._GW_CALLS.clear()
+        server._GW_FALLBACKS.clear()
+        seq = [http_429(), FakeResponse(completion_bytes("aihorde", "OK"))]
+
+        def fake_gw_urlopen(req, timeout=None):
+            step = seq.pop(0)
+            if isinstance(step, Exception):
+                raise step
+            return step
+
+        server.urllib.request.urlopen = fake_gw_urlopen
+        ok, _, _, _ = server.call_gateway("ping", "jarvis")
+        assert ok, "mocked fallback should succeed"
+        q = server.gateway_quota_payload()
+        assert q["used_last_hour"] == 1 and q["fallback_attempts_last_hour"] == 1, q
+
+        # HN cache hit: zero network calls.
+        server._HN_CACHE.update({"at": time.time(), "titles": ["Cached One", "Cached Two"]})
+        hn_calls = []
+
+        def forbidden_urlopen(*a, **k):
+            hn_calls.append(1)
+            raise AssertionError("network must not be called on fresh cache hit")
+
+        server.urllib.request.urlopen = forbidden_urlopen
+        out = server.hn_brief()
+        assert out == "Top Hacker News: Cached One · Cached Two" and not hn_calls, out
+
+        # Parallel fetch: 3 items x 0.25s each must finish well under sequential 0.75s.
+        server._HN_CACHE.update({"at": 0.0, "titles": []})
+
+        def fake_hn_urlopen(url, timeout=None):
+            if url.endswith("topstories.json"):
+                assert timeout == 2.5, timeout
+                return FakeResponse(b"[101, 102, 103]")
+            for i in (101, 102, 103):
+                if url.endswith(f"/item/{i}.json"):
+                    time.sleep(0.25)
+                    return FakeResponse(json.dumps({"title": f"Story {i}"}).encode())
+            raise AssertionError(f"unexpected url {url}")
+
+        server.urllib.request.urlopen = fake_hn_urlopen
+        t0 = time.time()
+        out = server.hn_brief()
+        dt = time.time() - t0
+        assert out == "Top Hacker News: Story 101 · Story 102 · Story 103", out
+        assert dt < 0.65, f"expected concurrent fetch (<0.65s), took {dt:.2f}s"
+
+        # Stale cache served on total upstream failure.
+        server._HN_CACHE.update({"at": time.time() - 700, "titles": ["Stale A", "Stale B"]})
+
+        def failing_urlopen(*a, **k):
+            raise TimeoutError("hn down")
+
+        server.urllib.request.urlopen = failing_urlopen
+        out = server.hn_brief()
+        assert out == "Top Hacker News (cached): Stale A · Stale B", out
+
+        # Empty cache + failure -> honest unavailable message.
+        server._HN_CACHE.update({"at": 0.0, "titles": []})
+        out = server.hn_brief()
+        assert out == "Hacker News feed unavailable at the moment, sir.", out
+    finally:
+        server.urllib.request.urlopen = real_urlopen
+        server._GW_CALLS[:] = saved_calls
+        server._GW_FALLBACKS[:] = saved_fbs
+        server._HN_CACHE.clear()
+        server._HN_CACHE.update(saved_cache)
+
+
 def main() -> int:
-    test_call_gateway()
-    test_call_gateway_stream()
-    test_mode_hints_http()
-    print("PASS: gateway fallback independence, deadline budgets, stream safety, STOP, MODE_HINTS HTTP")
+    saved_calls = list(server._GW_CALLS)
+    saved_fbs = list(server._GW_FALLBACKS)
+    try:
+        test_call_gateway()
+        test_call_gateway_stream()
+        test_mode_hints_http()
+        test_quota_and_hn()
+    finally:
+        server._GW_CALLS[:] = saved_calls
+        server._GW_FALLBACKS[:] = saved_fbs
+    print("PASS: gateway fallback, budgets, stream safety, STOP, MODE_HINTS, quota meter, HN concurrent/stale")
     return 0
 
 

@@ -516,6 +516,34 @@
   single owners shared by `/api/chat` and `/api/chat/stream`, so local intents are instant
   on both endpoints. `doctor.py`: `Result: OK` (zero warnings).
 
+### Quota visibility, HN concurrency, single-source APK version (2026-12-31)
+
+- Kilo free-tier quota meter (#5): rolling 1-hour in-memory counters (`_GW_CALLS`,
+  `_GW_FALLBACKS`, lock-guarded) record every `kg/*` gateway attempt and every fallback
+  attempt in both `call_gateway` and `call_gateway_stream`. Exposed as `gateway_quota`
+  (`used_last_hour`, `hourly_limit: 200`, `remaining_estimate`, `fallback_attempts_last_hour`)
+  in `/api/health` and rendered on the HUD's OmniRoute service row. Verified live: one real
+  Kilo call incremented `used_last_hour` to `1` / `remaining_estimate` `199`.
+- `hn_brief()` (#6): fetches the top 3 HN items concurrently via `ThreadPoolExecutor`
+  (2.5 s topstories / 2.0 s item timeouts, per-item failure isolation) instead of 4 sequential
+  3 s fetches. Serves `"Top Hacker News (cached): ..."` when stale cache exists on upstream
+  failure, honest unavailable line only with empty cache. Live `tech news` fast-path: 1.36 s.
+- Single-source APK version (#7): `config/stack.json` now carries `version_code` alongside
+  `version`. `projects/jarvis-apk/build.sh` reads both from `stack.json`, generates
+  `src/com/ironjarvis/deck/VersionInfo.java`, syncs `AndroidManifest.xml` version attributes,
+  removes stale `JarvisDeck-*.apk` (+ `.idsig`) from `dist/`, and writes
+  `dist/build-manifest.json` (`version`, `version_code`, `apk`, `bytes`, `sha256`).
+  `MainActivity.java` and `SystemPanel.java` reference `VersionInfo.VERSION_NAME` instead of
+  hardcoded `3.8.8` (compile-time inlined, keeping exact APK size at 111,308 bytes / 108.7 KiB).
+- `scripts/doctor.py` now enforces `gateway_quota` presence in `/api/health`, APK build
+  manifest ↔ `stack.json` agreement, single canonical APK in `dist/`, exact byte count and
+  sha256 from `dist/build-manifest.json` (replacing hardcoded filename/size), and `aapt2 dump
+  badging` `versionCode`/`versionName` agreement. Result: OK, no warnings/failures.
+- `scripts/test_gateway.py` extended with `test_quota_and_hn` (hour-window pruning, fallback
+  counting, end-to-end `call_gateway` quota recording, HN fresh cache zero-network, concurrent
+  fetch wall-time bound <0.65 s vs 0.75 s sequential, stale-cache fallback, empty-cache failure),
+  with full save/restore of in-memory state.
+
 ### Gateway resilience & guarded restart (2026-12-31)
 
 - Fixed shared failure domain: `fallback_model` changed from `auto/best-coding` (which resolved

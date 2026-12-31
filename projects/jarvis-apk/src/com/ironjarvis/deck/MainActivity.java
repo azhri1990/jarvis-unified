@@ -193,7 +193,7 @@ public class MainActivity extends Activity implements
         applyKeepAwake(prefs.keepAwake());
         selectTab(TAB_DECK);
         setFocusMode(prefs.focusMode(), false);
-        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. UNIFIED CORE v3.8.8 · device telemetry");
+        fsm.dispatch(JarvisFsm.Event.BOOT_OK, "J.A.R.V.I.S. UNIFIED CORE v" + VersionInfo.VERSION_NAME + " · device telemetry");
         handleIntent(getIntent());
         refreshHealth();
         refreshWeather();

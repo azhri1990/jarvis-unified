@@ -316,6 +316,7 @@ def health_payload(force: bool = False) -> dict:
             if issues else None
         ),
         "services": services,
+        "gateway_quota": gateway_quota_payload(),
         "issues": issues,
         "endpoints": {
             "hud": "/",
@@ -591,6 +592,41 @@ def gateway_key() -> str:
 
 DEFAULT_FALLBACK_MODEL = "aihorde/koboldcpp/Llama-3.2-3B-Instruct"
 
+_GW_QUOTA_LOCK = threading.Lock()
+_GW_CALLS: list[float] = []
+_GW_FALLBACKS: list[float] = []
+
+
+def _record_gateway_attempt(model: str, is_fallback: bool) -> None:
+    now = time.time()
+    cutoff = now - 3600
+    with _GW_QUOTA_LOCK:
+        _GW_CALLS[:] = [t for t in _GW_CALLS if t >= cutoff]
+        _GW_FALLBACKS[:] = [t for t in _GW_FALLBACKS if t >= cutoff]
+        if model.startswith("kg/"):
+            _GW_CALLS.append(now)
+        if is_fallback:
+            _GW_FALLBACKS.append(now)
+
+
+def gateway_quota_payload() -> dict:
+    now = time.time()
+    cutoff = now - 3600
+    with _GW_QUOTA_LOCK:
+        _GW_CALLS[:] = [t for t in _GW_CALLS if t >= cutoff]
+        _GW_FALLBACKS[:] = [t for t in _GW_FALLBACKS if t >= cutoff]
+        used = len(_GW_CALLS)
+        fb = len(_GW_FALLBACKS)
+    limit = 200
+    return {
+        "provider": "kilo-gateway",
+        "model": CONFIG.get("gateway", {}).get("default_model"),
+        "used_last_hour": used,
+        "hourly_limit": limit,
+        "remaining_estimate": max(0, limit - used),
+        "fallback_attempts_last_hour": fb,
+    }
+
 
 def call_gateway(message: str, agent: str, timeout: float | None = None,
                  model: str | None = None, allow_fallback: bool = True,
@@ -621,6 +657,7 @@ def call_gateway(message: str, agent: str, timeout: float | None = None,
         headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     t0 = time.time()
+    _record_gateway_attempt(model, is_fallback=not allow_fallback)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read(2_000_000)
@@ -676,6 +713,7 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
         headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     full = []
+    _record_gateway_attempt(model, is_fallback=not allow_fallback)
     try:
         ctype = ""
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -738,24 +776,41 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
 _HN_CACHE: dict = {"at": 0.0, "titles": []}
 
 
+def _hn_item_title(item_id) -> str:
+    try:
+        with urllib.request.urlopen(
+                f"https://hacker-news.firebaseio.com/v0/item/{item_id}.json", timeout=2.0) as r:
+            obj = json.loads(r.read(200_000).decode("utf-8", "replace"))
+        if not isinstance(obj, dict):
+            return ""
+        return str(obj.get("title") or "")[:110].strip()
+    except Exception:
+        return ""
+
+
 def hn_brief() -> str:
-    """Keyless Hacker News top-story headlines (Awesome_APIs-inspired), 10-min cached."""
+    """Keyless Hacker News top-story headlines (Awesome_APIs-inspired), 10-min cached.
+
+    Fetches the three item records concurrently so worst-case latency is bounded by
+    one item timeout (~4.5 s total), and serves stale headlines on upstream failure.
+    """
     if _HN_CACHE["titles"] and time.time() - _HN_CACHE["at"] < 600:
         return "Top Hacker News: " + " · ".join(_HN_CACHE["titles"][:3])
     try:
-        with urllib.request.urlopen("https://hacker-news.firebaseio.com/v0/topstories.json", timeout=3) as r:
-            ids = json.loads(r.read().decode("utf-8", "replace"))[:3]
-        titles = []
-        for sid in ids:
-            with urllib.request.urlopen(
-                f"https://hacker-news.firebaseio.com/v0/item/{sid}.json", timeout=3) as r:
-                titles.append(str(json.loads(r.read().decode("utf-8", "replace")).get("title", ""))[:110])
+        with urllib.request.urlopen("https://hacker-news.firebaseio.com/v0/topstories.json", timeout=2.5) as r:
+            ids = json.loads(r.read(200_000).decode("utf-8", "replace"))[:3]
+        if not isinstance(ids, list) or not ids:
+            raise ValueError("empty topstories")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(ids))) as pool:
+            titles = list(pool.map(_hn_item_title, ids))
         titles = [t for t in titles if t]
         if titles:
             _HN_CACHE.update({"at": time.time(), "titles": titles})
-            return "Top Hacker News: " + " · ".join(titles)
+            return "Top Hacker News: " + " · ".join(titles[:3])
     except Exception:
         pass
+    if _HN_CACHE["titles"]:
+        return "Top Hacker News (cached): " + " · ".join(_HN_CACHE["titles"][:3])
     return "Hacker News feed unavailable at the moment, sir."
 
 
