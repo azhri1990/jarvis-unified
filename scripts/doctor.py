@@ -53,6 +53,9 @@ def main() -> int:
     for agent in ("jarvis", "tactical"):
         ok &= check((ROOT / "agents" / f"{agent}.md").is_file(), f"agent profile present: {agent}")
     launcher = Path("/usr/local/bin/iron-jarvis")
+    rc_script = ROOT / "scripts" / "release-check.sh"
+    ok &= check(rc_script.is_file() and os.access(str(rc_script), os.X_OK),
+                "release-check.sh present and executable")
     if launcher.exists() or launcher.is_symlink():
         try:
             target = os.path.realpath(str(launcher))
@@ -186,14 +189,23 @@ def main() -> int:
         ctx = json.loads(urllib.request.urlopen(base + "/api/context?q=call_gateway_stream", timeout=4).read())
         ok &= check(len(ctx.get("context_bridge", [])) > 0,
                     "V3Code-inspired Context Bridge", f"{len(ctx.get('context_bridge', []))} real signatures")
-        ok &= check(cyber.get("clean") is True, "cyber protection scan",
-                    f"{cyber.get('scanned_files', 0)} files, 0 findings")
+        findings = cyber.get("findings") or []
+        ok &= check(cyber.get("clean") is True and not findings, "cyber protection scan",
+                    f"{cyber.get('scanned_files', 0)} files, {len(findings)} findings"
+                    + (f" — {findings[0].get('path')}:{findings[0].get('line')} {findings[0].get('rule')}" if findings else ""))
         ok &= check({"V3Code-inspired", "iCode", "Termux", "APK", "Hex STT"}.issubset(owners),
                     "canonical stack owner map", ", ".join(sorted(owners)))
         hud_html = urllib.request.urlopen(base + "/", timeout=3).read().decode("utf-8", "replace")
         ok &= check("mcu-reactor-frame" in hud_html and "mcu-theme" in hud_html
                     and "mcu-particles" in hud_html and "mcu-dock" in hud_html,
                     "MCU particle HUD skin", "particle orb + theme toggle + mic dock")
+        hud_js = urllib.request.urlopen(base + "/ui/hud.js", timeout=3).read().decode("utf-8", "replace")
+        ok &= check(all(s in hud_html for s in ('id="dev-msg-tile"', 'id="dev-notif-tile"',
+                                               'id="dev-notif-note"', 'data-mcu="skills"',
+                                               'id="mcu-drawer-custom"'))
+                    and "openSkillsDrawer" in hud_js and "openNotificationAccessSettings" in hud_js
+                    and 'fetch("/api/skills"' in hud_js,
+                    "HUD notification-access tiles + guarded Skills distill review UI")
         hud_css = urllib.request.urlopen(base + "/ui/hud.css?v=2.1.0", timeout=3).read().decode("utf-8", "replace")
         themes = ["mk7", "mklv", "crimson", "emerald", "arctic", "violet"]
         ok &= check(all(f'data-mcu-theme="{t}"' in hud_css for t in themes)

@@ -516,6 +516,52 @@
   single owners shared by `/api/chat` and `/api/chat/stream`, so local intents are instant
   on both endpoints. `doctor.py`: `Result: OK` (zero warnings).
 
+### Release check, notification-access affordance, distill review UI (2026-12-31)
+
+- One-command release verification (#8): new `scripts/release-check.sh` and CLI passthrough
+  `iron-jarvis release-check [--build-apk|--no-bundle]`. Runs in-memory Python `compile()`
+  (scoped via `mcu_core._allowed_rel`, no `.pyc` writes), `node --input-type=module --check`
+  on `ui/hud.js` and `ui/hud-particles.js`, `bash -n`, legacy-name scan, offline unit suites
+  (`test_skills_ppc.py`, `test_gateway.py`), `build-manifest.json` ↔ `stack.json` freshness
+  check with automatic `./build.sh` when stale, exact APK byte/sha256 verification, live
+  `doctor.py`, and dirty-tree reporting. Never auto-commits, auto-pushes, or restarts the
+  server. Builds bundles atomically (`mktemp` → `git bundle create` → `git bundle verify` →
+  `mv`) to `/storage/emulated/0/Download/iron-jarvis-unified-HEAD.bundle` (fallback `state/`),
+  prints exact bytes / KiB / sha256 and the manual host-Termux push command. `doctor.py`
+  now verifies `release-check.sh` exists and is executable and checks the new HUD hooks.
+- Notification-access telemetry + deep link (#9, APK v3.8.9 versionCode 25, 111,308 bytes /
+  108.7 KiB, sha256 `31868a55479438877d901151b936d34b604361866880c67e4435be2cd3183641`):
+  `JarvisNotificationCounter.isAccessGranted(ctx)` reads `Settings.Secure`
+  `enabled_notification_listeners` and matches exact `ComponentName` package/class, so
+  `DeviceReport.notification_access` now means permission granted while the new
+  `notification_listener_bound` field reports transient service binding (host telemetry
+  also includes `notification_listener_bound: false`). `bridgeOpenNotificationSettings()`
+  uses `ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS` with
+  `EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME` on API 27+, falling back to
+  `ACTION_NOTIFICATION_LISTENER_SETTINGS` then `"android.settings.NOTIFICATION_SETTINGS"`.
+  HUD MESSAGES / NOTIFICATIONS tiles are whole-tile buttons (click + Enter/Space, ARIA
+  labels) with a `!` flag and visible `#dev-notif-note` when access is off on `NATIVE`,
+  `n/a` + info note on host, and an informational binding note when granted but unbound.
+  Verified live on device: installed `3.8.9` (`version_code` 25) via PackageInstaller.
+- Review UI for distillation drafts (#10): native Skill Forge dialog gains "Distill from
+  memory (review only)" (`showDistillReviewDialog` → `showDistillDraftReview` →
+  `confirmDistillSave`) with editable name/prompt, evidence key/use counts, validation that
+  keeps the review dialog open on invalid input, and a second explicit confirm before
+  `POST /api/skills` (Discard writes nothing). HUD drawer bar gains `SKILLS` (`data-mcu="skills"`)
+  and a sibling `#mcu-drawer-custom` container alongside `<pre id="mcu-output">` (reset and
+  hidden by `mcuDrawer` for all non-skills actions). `openSkillsDrawer()` lists saved skills,
+  offers `min_uses` (1–20) and optional draft name inputs, renders draft cards supporting both
+  `{drafts: [...]}` and single-draft `{suggested_name, prompt, evidence, composed_score}`
+  responses, and uses DOM `createElement`/`textContent`/`.value` only (zero `innerHTML`).
+  Saving requires `window.confirm` (explicitly warns when overwriting an existing
+  case-insensitive skill name after re-fetching `/api/skills`); drafts are never auto-saved.
+  `SAFETY_POLICY` documents distillation as review-only T2 with explicit save.
+- `mcu_core.cyber_scan()` now calls `build_index(root, force=True)` so security scans never
+  report findings from a stale 300-second cached index after files change; `doctor.py` now
+  prints the real finding count and first offending location on failure instead of a
+  hardcoded `0 findings`. All checks pass (`doctor.py Result: OK`, `cyber protection scan`
+  clean at 33 files / 0 findings, both offline unit suites PASS).
+
 ### Quota visibility, HN concurrency, single-source APK version (2026-12-31)
 
 - Kilo free-tier quota meter (#5): rolling 1-hour in-memory counters (`_GW_CALLS`,

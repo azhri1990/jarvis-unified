@@ -109,14 +109,15 @@
         <div class="panel-title">DEVICE TELEMETRY <span class="pill" id="dev-source">LINKING</span></div>
         <div class="mcu-device-grid">
           <div><small>CALL</small><b id="dev-call">—</b></div>
-          <div><small>MESSAGES</small><b id="dev-msg">—</b></div>
-          <div><small>NOTIFICATIONS</small><b id="dev-notif">—</b></div>
+          <div class="dev-tile-link" id="dev-msg-tile" role="button" tabindex="0" title="Open notification access settings for MESSAGES counts" aria-label="Messages notifications — open notification access settings"><small>MESSAGES</small><b id="dev-msg">—</b><span class="dev-flag" id="dev-msg-flag" hidden>!</span></div>
+          <div class="dev-tile-link" id="dev-notif-tile" role="button" tabindex="0" title="Open notification access settings for NOTIFICATIONS counts" aria-label="Notifications — open notification access settings"><small>NOTIFICATIONS</small><b id="dev-notif">—</b><span class="dev-flag" id="dev-notif-flag" hidden>!</span></div>
           <div><small>BATTERY</small><b id="dev-batt">—</b></div>
           <div><small>RAM</small><b id="dev-ram">—</b></div>
           <div><small>CPU</small><b id="dev-cpu">—</b></div>
           <div><small>GPU</small><b id="dev-gpu">—</b></div>
           <div><small>MEMORY</small><b id="dev-mem">—</b></div>
         </div>
+        <div class="dev-access-note" id="dev-notif-note" hidden></div>
       </div>
       <div class="mcu-shortcuts">
         <button class="mcu-btn" data-mcu="focus" type="button">Screen Sharing<small>Focus mode</small></button>
@@ -181,6 +182,7 @@
           <button class="mcu-btn" data-mcu="map" type="button">STACK MAP</button>
           <button class="mcu-btn" data-mcu="brief" type="button">BRIEFING</button>
           <button class="mcu-btn" data-mcu="draft" type="button">DRAFT</button>
+          <button class="mcu-btn" data-mcu="skills" type="button">SKILLS</button>
           <button class="mcu-btn" data-mcu="undo" type="button">UNDO</button>
           <button class="mcu-btn" data-mcu="audit" type="button">AUDIT</button>
           <button class="mcu-btn" data-mcu="tasks" type="button">TASKS</button>
@@ -216,6 +218,7 @@
         <button class="mcu-btn" id="mcu-drawer-close" type="button">CLOSE</button>
       </div>
       <pre id="mcu-output" class="mcu-output"></pre>
+      <div id="mcu-drawer-custom" class="mcu-drawer-custom" hidden></div>
     </div>
   </div>
 

@@ -24,6 +24,7 @@ project installed in iCode.
 iron-jarvis start       # start HUD + API on 127.0.0.1:8099
 iron-jarvis status      # process + /api/health JSON
 iron-jarvis doctor      # install and service diagnostics
+iron-jarvis release-check # syntax, tests, APK check, live doctor, verified git bundle
 iron-jarvis chat "status report"
 iron-jarvis chat --agent tactical "audit exposed ports"
 iron-jarvis transcribe /path/to/audio.wav
@@ -32,24 +33,48 @@ iron-jarvis stop
 
 ### Android APK — JARVIS Deck
 
-`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.8.8, 111,308 bytes / 108.7 KiB, pure
+`projects/jarvis-apk/` builds `com.ironjarvis.deck` (JARVIS Deck v3.8.9, 111,308 bytes / 108.7 KiB, pure
 framework Java, no Gradle/AndroidX). It coexists with the legacy `deck.agent.app` and
 provides an MCU-style deterministic FSM core (`JarvisFsm`) with watchdog + telemetry, a
 cinematic Mark VII / Mark LV arc-reactor HUD (`McuHudView`) with audio-reactive spectrum
 and live theming, honest device telemetry (`DeviceReport`) and an in-app Focus / Edge Beacon
 Command Dock, persistent memory (`remember`/`recall`, `/api/memory`), a deterministic
-prompt-template Skill Forge with reviewable evolution (`/api/skills`, `/api/skills/evolve`)
-and an explicit safety policy (`/api/policy`), native Deck/Chat/Voice/System tabs, a
-persistent non-reloading WebView HUD tab with Thinking Orbs, local Hex WAV voice turns,
-`Locale.UK` TTS with self-echo guard, `agentdeck://` / `jarvis://` / `mcu://` deep links,
-and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces. Deck and HUD are fused
-into one persistent WebView surface; the native app bar hides on the Deck tab and returns
-via the right-edge `‹` handle.
+prompt-template Skill Forge with reviewable evolution (`/api/skills`, `/api/skills/evolve`),
+review-only collective distillation (`/api/skills/distill`) with native and HUD draft-review
+cards (nothing saves without an explicit `POST /api/skills` confirmation, warning before
+case-insensitive name overwrites) and an explicit safety policy (`/api/policy`), native
+Deck/Chat/Voice/System tabs, a persistent non-reloading WebView HUD tab with Thinking Orbs,
+local Hex WAV voice turns, `Locale.UK` TTS with self-echo guard, `agentdeck://` / `jarvis://` /
+`mcu://` deep links, and legacy-compatible `DeckBridge` / `DeckNative` JS interfaces. Deck and
+HUD are fused into one persistent WebView surface; the native app bar hides on the Deck tab
+and returns via the right-edge `‹` handle.
+
+MESSAGES / NOTIFICATIONS telemetry tiles distinguish listener permission grant
+(`notification_access` from `Settings.Secure` `enabled_notification_listeners`) from
+transient service binding (`notification_listener_bound`). When access is off in the APK,
+both tiles show `!` and open the detail notification-listener settings page directly
+(`ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS` on API 27+, falling back to the listener
+list); in a host browser they show `n/a` with an explanatory note instead of an alarm flag.
+Counts are category-only — notification text, titles, and senders are never read.
 
 ```bash
 cd projects/jarvis-apk && ./build.sh
-# signed APK: dist/JarvisDeck-3.8.8.apk + dist/build-manifest.json
+# signed APK: dist/JarvisDeck-3.8.9.apk + dist/build-manifest.json (also copied to shared Download/)
+
+# One-command release verification (never commits, never pushes, never restarts the server):
+iron-jarvis release-check                 # or ./scripts/release-check.sh
+iron-jarvis release-check --build-apk     # force APK rebuild
+iron-jarvis release-check --no-bundle     # checks only
 ```
+
+`release-check` runs in-memory Python `compile()` syntax checks (scoped via
+`mcu_core._allowed_rel`), HUD ES-module `node --check`, `bash -n`, forbidden legacy-name
+scan, `test_skills_ppc.py` + `test_gateway.py`, APK manifest freshness (auto-builds via
+`build.sh` when stale) + byte/sha256 verification, live `doctor.py`, dirty-tree warning, and
+an atomic `mktemp` → `git bundle create` → `git bundle verify` publish to
+`/storage/emulated/0/Download/iron-jarvis-unified-HEAD.bundle` (with exact bytes / KiB /
+sha256 and the manual host-Termux fetch/push command). GitHub push always remains a manual
+step run by the user in host Termux.
 
 Version is single-sourced from `config/stack.json` (`version` + `version_code`): `build.sh`
 generates `src/com/ironjarvis/deck/VersionInfo.java`, syncs `AndroidManifest.xml`, removes
@@ -91,7 +116,7 @@ return the unified SPA; primary views live at `/`, `/chat.html`, `/voice.html`,
 ```
 /workspace/iron-jarvis/
 ├── server.py                  # stdlib HTTP server + API (no third-party deps)
-├── bin/iron-jarvis            # CLI: start/stop/restart/status/doctor/chat/transcribe/logs
+├── bin/iron-jarvis            # CLI: start/stop/restart/status/doctor/release-check/chat/transcribe/logs
 ├── config/stack.json          # canonical ports, service URLs, STT, orb mapping, roots
 ├── agents/jarvis.md           # JARVIS primary agent profile
 ├── agents/tactical.md           # TACTICAL CORE security/autonomy subagent profile
@@ -102,6 +127,7 @@ return the unified SPA; primary views live at `/`, `/chat.html`, `/voice.html`,
 ├── runtime/termux/env.sh      # Termux environment snippet (no secrets)
 ├── scripts/install.sh         # idempotent reinstall/wiring script
 ├── scripts/doctor.py          # diagnostics
+├── scripts/release-check.sh   # one-command release verification + verified git bundle
 ├── docs/                      # architecture, device map, rebuild map, changelog
 ├── state/                     # orb-state.json, selfheal.json, server.pid
 └── logs/server.log            # server log

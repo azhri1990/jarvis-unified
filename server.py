@@ -971,6 +971,7 @@ def host_telemetry_payload() -> dict:
     out = {
         "ok": True, "source": "host", "call_state": "n/a", "call_active": False,
         "message_notifications": None, "notification_count": None, "notification_access": False,
+        "notification_listener_bound": False,
         "battery_pct": None, "battery_charging": None,
         "cpu_pct": None, "cpu_cores": os.cpu_count() or 1, "cpu_mhz": None,
         "cpu_arch": platform.machine(),
@@ -1259,6 +1260,7 @@ SAFETY_POLICY = {
         "T2_modify": "review-before-save draft or skill evolution, explicit confirm required",
         "T3_destructive": "always refused or requires explicit user action outside this API",
     },
+    "distillation": "review-only draft from recurring non-sensitive memories; HUD/native review UI requires explicit save via POST /api/skills; never auto-saved",
     "note": "Skills are bounded prompt templates. Evolution proposes a reviewable revision; "
             "nothing is applied without confirm=true, and credential-shaped values are refused.",
 }

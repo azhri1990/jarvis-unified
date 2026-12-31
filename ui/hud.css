@@ -559,10 +559,51 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--cyan-soft); }
   box-shadow: 0 0 36px rgba(63, 216, 255, 0.14);
 }
 .mcu-output {
-  flex: 1; overflow: auto; margin: 0;
+  flex: 1; min-height: 0; overflow: auto; margin: 0;
   font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
   color: var(--cyan-soft); white-space: pre-wrap; word-break: break-word;
 }
+.mcu-drawer-custom {
+  flex: 1; min-height: 0; overflow: auto; padding: 0 2px;
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: var(--cyan-soft);
+}
+.mcu-skill-status { min-height: 18px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.mcu-skill-status.ok { color: var(--green); }
+.mcu-skill-status.err { color: var(--red); }
+.mcu-skill-subhead { margin: 8px 0 5px; font-size: 10px; letter-spacing: .12em; color: var(--gold); }
+.mcu-skill-list {
+  max-height: 170px; overflow: auto; border: 1px solid var(--line);
+  border-radius: 5px; padding: 6px 8px; background: rgba(4, 14, 24, 0.7);
+}
+.mcu-skill-row { padding: 4px 0; border-bottom: 1px solid rgba(127, 155, 184, 0.12); }
+.mcu-skill-row:last-child { border-bottom: 0; }
+.mcu-skill-row-head { color: var(--cyan-soft); font-size: 11px; }
+.mcu-skill-row-prompt { color: var(--muted); font-size: 10.5px; word-break: break-word; }
+.mcu-skill-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.mcu-skill-label { display: block; font-size: 10px; color: var(--muted); margin: 6px 0 4px; }
+.mcu-skill-input, .mcu-skill-textarea {
+  box-sizing: border-box; width: 100%; background: rgba(4, 14, 24, 0.92);
+  border: 1px solid var(--line); color: var(--cyan-soft); border-radius: 4px;
+  font-family: var(--mono); font-size: 12px; padding: 6px 8px;
+}
+.mcu-skill-num { width: 64px; }
+.mcu-skill-inline { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.mcu-skill-hint { font-size: 10px; color: var(--muted); margin: 4px 0 8px; }
+.mcu-skill-review {
+  margin-top: 10px; padding: 10px; border: 1px solid rgba(245, 185, 66, 0.6);
+  border-radius: 6px; background: rgba(245, 185, 66, 0.05);
+}
+.mcu-skill-badge { color: var(--gold); font-size: 10px; letter-spacing: .12em; margin-bottom: 6px; }
+.mcu-skill-textarea { min-height: 112px; resize: vertical; white-space: pre-wrap; }
+.mcu-skill-evidence {
+  margin-top: 8px; max-height: 120px; overflow: auto;
+  font-size: 10.5px; color: var(--muted); word-break: break-word;
+}
+.mcu-skill-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.mcu-btn-confirm { border-color: rgba(245, 185, 66, 0.8); color: var(--gold); font-weight: 700; }
+.mcu-skill-card-msg { font-size: 10.5px; margin-top: 6px; color: var(--muted); }
+.mcu-skill-card-msg.err { color: var(--red); }
+.mcu-skill-card-msg.ok { color: var(--green); }
 :root[data-mcu-theme="crimson"] { --cyan: #ff5c70; --cyan-soft: #ffe0e0; --gold: #ffb94d; --line: rgba(255,92,112,.30); }
 :root[data-mcu-theme="emerald"] { --cyan: #48ecaa; --cyan-soft: #d8fff0; --gold: #3fd8ff; --line: rgba(72,236,170,.28); }
 :root[data-mcu-theme="arctic"]  { --cyan: #bee8ff; --cyan-soft: #fafcff; --gold: #5c96ff; --line: rgba(190,232,255,.32); }
@@ -823,6 +864,25 @@ body.mcu-powersave .orb-state, body.mcu-powersave .mcu-bar-fill, body.mcu-powers
   display: block; margin-top: 3px; font-family: var(--mono); font-size: 11px;
   color: var(--cyan-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.mcu-device-grid > .dev-tile-link { cursor: pointer; position: relative; }
+.mcu-device-grid > .dev-tile-link:hover,
+.mcu-device-grid > .dev-tile-link:focus-visible {
+  border-color: rgba(245, 185, 66, 0.55); outline: none;
+}
+.mcu-device-grid > .dev-needs-access {
+  border-color: rgba(245, 185, 66, 0.65); background: rgba(245, 185, 66, 0.09);
+}
+.mcu-device-grid > .dev-needs-access b { color: var(--gold); }
+.dev-flag {
+  position: absolute; top: 1px; right: 5px;
+  font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--gold);
+}
+.dev-flag[hidden] { display: none; }
+.dev-access-note {
+  margin-top: 6px; font-family: var(--mono); font-size: 9px; line-height: 1.35; color: var(--gold);
+}
+.dev-access-note.info { color: var(--muted); }
+.dev-access-note[hidden] { display: none; }
 @media (max-width: 759px) {
   .mcu-device-panel { padding: 8px 10px; }
   .mcu-device-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }

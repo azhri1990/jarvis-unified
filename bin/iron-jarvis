@@ -265,6 +265,8 @@ Commands:
   status                Show process + /api/health JSON
   health                Show /api/health JSON (forced probe)
   doctor                Run install + service diagnostics
+  release-check [args]  Run one-command release verification + atomic git bundle
+                        (--build-apk | --no-bundle; scripts/release-check.sh)
   chat [--agent A] MSG  Send a message via /api/chat (A: jarvis|tactical)
   transcribe [--language CODE] FILE
                         Transcribe an audio/video file with local Hex STT
@@ -296,6 +298,7 @@ case "${1:-help}" in
   status) cmd_status ;;
   health) curl -s --max-time 5 "$BASE/api/health?force=1" | python3 -m json.tool ;;
   doctor) python3 "$ROOT/scripts/doctor.py" ;;
+  release-check) shift; exec bash "$ROOT/scripts/release-check.sh" "$@" ;;
   chat) shift; cmd_chat "$@" ;;
   transcribe) shift; cmd_transcribe "$@" ;;
   logs) tail -n 100 "$LOG_FILE" ;;

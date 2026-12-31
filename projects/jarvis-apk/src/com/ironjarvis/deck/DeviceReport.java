@@ -202,7 +202,8 @@ public final class DeviceReport {
             o.put("call_active", "OFFHOOK".equals(callState()) || "RINGING".equals(callState()));
             o.put("message_notifications", JarvisNotificationCounter.messageCount());
             o.put("notification_count", JarvisNotificationCounter.totalCount());
-            o.put("notification_access", JarvisNotificationCounter.isBound());
+            o.put("notification_access", JarvisNotificationCounter.isAccessGranted(ctx));
+            o.put("notification_listener_bound", JarvisNotificationCounter.isBound());
             o.put("battery_pct", batteryPct());
             o.put("battery_charging", charging());
             o.put("cpu_pct", cpuPct >= 0f && Float.isFinite(cpuPct) ? Math.round(cpuPct * 10) / 10f : JSONObject.NULL);

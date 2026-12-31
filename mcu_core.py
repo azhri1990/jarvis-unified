@@ -229,7 +229,8 @@ def context_symbols(root: Path, query: str, limit: int = 12) -> list[dict]:
 
 
 def cyber_scan(root: Path) -> dict:
-    build_index(root)
+    # Security audit must never report stale cached lines after an edit.
+    build_index(root, force=True)
     findings = []
     scanned = 0
     for d in _CACHE["docs"]:

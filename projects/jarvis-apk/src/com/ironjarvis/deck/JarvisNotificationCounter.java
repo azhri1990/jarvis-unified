@@ -1,5 +1,8 @@
 package com.ironjarvis.deck;
 
+import android.content.ComponentName;
+import android.content.Context;
+import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
@@ -59,4 +62,23 @@ public final class JarvisNotificationCounter extends NotificationListenerService
     public static int totalCount() { return TOTAL.get(); }
     public static int messageCount() { return MESSAGES.get(); }
     public static boolean isBound() { return BOUND.get(); }
+
+    /** Permission grant state from Settings.Secure (distinct from transient service binding). */
+    public static boolean isAccessGranted(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            String flat = Settings.Secure.getString(ctx.getContentResolver(), "enabled_notification_listeners");
+            if (flat == null || flat.isEmpty()) return false;
+            String pkg = ctx.getPackageName();
+            String cls = JarvisNotificationCounter.class.getName();
+            for (String entry : flat.split(":")) {
+                ComponentName cn = ComponentName.unflattenFromString(entry);
+                if (cn != null && pkg.equals(cn.getPackageName()) && cls.equals(cn.getClassName())) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
 }

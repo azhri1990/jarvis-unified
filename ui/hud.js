@@ -656,7 +656,9 @@ function mcuDrawer(title, text) {
   if (!drawer) return;
   mcuSet("mcu-drawer-title", title);
   const out = $("#mcu-output");
-  if (out) out.textContent = text;
+  if (out) { out.hidden = false; out.textContent = text; }
+  const custom = $("#mcu-drawer-custom");
+  if (custom) { custom.hidden = true; custom.replaceChildren(); }
   drawer.hidden = false;
 }
 $("#mcu-drawer-close")?.addEventListener("click", () => {
@@ -671,6 +673,7 @@ async function mcuAction(action) {
   const pill = $("#mcu-mode-pill");
   if (pill) pill.textContent = action.toUpperCase();
   try {
+    if (action === "skills") return await openSkillsDrawer();
     if (action === "theme") { applyMcuTheme(MCU_THEMES[(MCU_THEMES.indexOf(mcuTheme) + 1) % MCU_THEMES.length]); return mcuDrawer("HUD THEME", "Palette: " + THEME_LABELS[mcuTheme]); }
     if (action === "rails") {
       return mcuDrawer("TACTICAL RAILS",
@@ -776,6 +779,261 @@ async function mcuAction(action) {
 
 $$("[data-mcu]").forEach(btn => btn.addEventListener("click", () => mcuAction(btn.dataset.mcu)));
 
+// ── Skill Forge + guarded collective distillation review UI ─────────────
+// Untrusted strings (skill names, prompts, memory-derived evidence) are only ever
+// rendered via createElement/textContent/value — never innerHTML. Nothing saves
+// without an explicit user confirmation on POST /api/skills.
+function skillNode(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = String(text);
+  return el;
+}
+
+async function openSkillsDrawer(initialStatus = "") {
+  const drawer = $("#mcu-drawer");
+  const host = $("#mcu-drawer-custom");
+  const out = $("#mcu-output");
+  if (!drawer || !host) return;
+  mcuSet("mcu-drawer-title", "SKILL FORGE · GUARDED DISTILLATION");
+  if (out) { out.hidden = true; out.textContent = ""; }
+  host.hidden = false;
+  host.replaceChildren();
+  drawer.hidden = false;
+
+  const statusEl = skillNode("div", "mcu-skill-status", initialStatus || "Loading saved skills…");
+  if (initialStatus) statusEl.classList.add("ok");
+  const listSub = skillNode("div", "mcu-skill-subhead", "SAVED SKILLS");
+  const listBox = skillNode("div", "mcu-skill-list");
+
+  const controls = skillNode("div", "mcu-skill-controls");
+  const minLabel = skillNode("label", "mcu-skill-inline", "Min uses ");
+  const minInput = document.createElement("input");
+  minInput.type = "number";
+  minInput.min = "1";
+  minInput.max = "20";
+  minInput.value = "2";
+  minInput.className = "mcu-skill-input mcu-skill-num";
+  minInput.setAttribute("aria-label", "Minimum memory uses");
+  minLabel.appendChild(minInput);
+
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.maxLength = 48;
+  nameInput.placeholder = "Optional draft name";
+  nameInput.setAttribute("aria-label", "Optional draft skill name");
+  nameInput.className = "mcu-skill-input";
+  nameInput.style.flex = "1 1 180px";
+
+  const distillBtn = skillNode("button", "mcu-btn", "DISTILL DRAFT");
+  distillBtn.type = "button";
+  controls.appendChild(minLabel);
+  controls.appendChild(nameInput);
+  controls.appendChild(distillBtn);
+
+  const hint = skillNode("div", "mcu-skill-hint",
+    "Recurring non-sensitive memories become a review-only draft. Approval, privacy, secret, and security material is refused. Nothing saves until you explicitly confirm.");
+  const reviewHost = skillNode("div");
+
+  host.appendChild(statusEl);
+  host.appendChild(listSub);
+  host.appendChild(listBox);
+  host.appendChild(controls);
+  host.appendChild(hint);
+  host.appendChild(reviewHost);
+
+  let existingNames = [];
+
+  async function fetchExistingSkills() {
+    const r = await fetch("/api/skills", { cache: "no-store" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(plain(d.error || ("HTTP " + r.status)));
+    return Array.isArray(d.skills) ? d.skills : [];
+  }
+
+  async function refreshSkillList(showStatus) {
+    try {
+      const skills = await fetchExistingSkills();
+      existingNames = skills.map(s => plain(s.name).toLowerCase());
+      listSub.textContent = "SAVED SKILLS (" + skills.length + ")";
+      listBox.replaceChildren();
+      if (!skills.length) {
+        listBox.appendChild(skillNode("div", "mcu-skill-row-prompt", "No skills forged yet."));
+      } else {
+        for (const s of skills) {
+          const row = skillNode("div", "mcu-skill-row");
+          row.appendChild(skillNode("div", "mcu-skill-row-head",
+            plain(s.name) + " · runs " + plain(s.runs != null ? s.runs : 0)));
+          row.appendChild(skillNode("div", "mcu-skill-row-prompt", plain(s.prompt).slice(0, 200)));
+          row.title = plain(s.prompt);
+          listBox.appendChild(row);
+        }
+      }
+      if (showStatus && !initialStatus) {
+        statusEl.className = "mcu-skill-status";
+        statusEl.textContent = "Prompt templates only · review required before any save.";
+      }
+    } catch (e) {
+      statusEl.className = "mcu-skill-status err";
+      statusEl.textContent = "Could not load skills: " + plain(e.message);
+    }
+  }
+
+  function renderDraftCard(item) {
+    const card = skillNode("div", "mcu-skill-review");
+    const scoreNum = Number(item.composed_score);
+    const scoreTxt = (item.composed_score != null && Number.isFinite(scoreNum))
+      ? " · score " + scoreNum.toFixed(2) : "";
+    card.appendChild(skillNode("div", "mcu-skill-badge", "T2 DRAFT · NOT SAVED" + scoreTxt));
+
+    card.appendChild(skillNode("label", "mcu-skill-label", "Skill name (letters, digits, space, _ . -; max 48)"));
+    const nInput = document.createElement("input");
+    nInput.type = "text";
+    nInput.maxLength = 48;
+    nInput.className = "mcu-skill-input";
+    nInput.value = plain(item.suggested_name || item.name || "distilled-skill").slice(0, 48);
+    card.appendChild(nInput);
+
+    card.appendChild(skillNode("label", "mcu-skill-label", "Prompt template (editable, max 2000 chars)"));
+    const pArea = document.createElement("textarea");
+    pArea.className = "mcu-skill-textarea";
+    pArea.maxLength = 2000;
+    pArea.rows = 6;
+    pArea.value = plain(item.prompt).slice(0, 2000);
+    card.appendChild(pArea);
+
+    const ev = Array.isArray(item.evidence) ? item.evidence : [];
+    const evBox = skillNode("div", "mcu-skill-evidence");
+    evBox.appendChild(skillNode("div", "mcu-skill-label", "Evidence (" + ev.length + " memories)"));
+    if (!ev.length) {
+      evBox.appendChild(skillNode("div", "", "No evidence keys supplied."));
+    } else {
+      for (const e of ev.slice(0, 50)) {
+        const cat = e && e.category ? ", " + plain(e.category) : "";
+        const uses = e && e.uses != null ? e.uses : 0;
+        evBox.appendChild(skillNode("div", "", "• " + plain(e && e.key) + " (uses: " + uses + cat + ")"));
+      }
+    }
+    card.appendChild(evBox);
+
+    const cardMsg = skillNode("div", "mcu-skill-card-msg", "Unsaved draft — no changes made yet.");
+    const actions = skillNode("div", "mcu-skill-actions");
+    const discardBtn = skillNode("button", "mcu-btn", "DISCARD");
+    discardBtn.type = "button";
+    discardBtn.addEventListener("click", () => {
+      card.remove();
+      statusEl.className = "mcu-skill-status";
+      statusEl.textContent = "Draft discarded — nothing written.";
+    });
+
+    const saveBtn = skillNode("button", "mcu-btn mcu-btn-confirm", "CONFIRM SAVE AS SKILL");
+    saveBtn.type = "button";
+    saveBtn.addEventListener("click", async () => {
+      const n = nInput.value.trim();
+      const p = pArea.value.trim();
+      if (!n || !p) {
+        cardMsg.className = "mcu-skill-card-msg err";
+        cardMsg.textContent = "Name and prompt are required.";
+        return;
+      }
+      if (!/^[A-Za-z0-9 _.-]+$/.test(n)) {
+        cardMsg.className = "mcu-skill-card-msg err";
+        cardMsg.textContent = "Invalid skill name characters (allowed: A-Z a-z 0-9 space _ . -).";
+        return;
+      }
+      if (n.length > 48 || p.length > 2000) {
+        cardMsg.className = "mcu-skill-card-msg err";
+        cardMsg.textContent = "Name or prompt exceeds length limit.";
+        return;
+      }
+      let overwrites = existingNames.includes(n.toLowerCase());
+      try {
+        const fresh = await fetchExistingSkills();
+        existingNames = fresh.map(s => plain(s.name).toLowerCase());
+        overwrites = existingNames.includes(n.toLowerCase());
+      } catch (_) {}
+      const msg = (overwrites
+        ? 'OVERWRITE existing skill "' + n + '" with this reviewed prompt (' + p.length + " chars)?"
+        : 'Save reviewed skill "' + n + '" (' + p.length + " chars)?")
+        + "\n\nPrompt template only — no code execution. Writes to /api/skills.";
+      if (!window.confirm(msg)) {
+        cardMsg.className = "mcu-skill-card-msg";
+        cardMsg.textContent = "Save cancelled — draft remains unsaved.";
+        return;
+      }
+      saveBtn.disabled = true;
+      cardMsg.className = "mcu-skill-card-msg";
+      cardMsg.textContent = "Saving…";
+      try {
+        const r = await fetch("/api/skills", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: n, prompt: p }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) {
+          await openSkillsDrawer('Saved skill "' + n + '" via POST /api/skills'
+            + (overwrites ? " (updated existing skill)." : "."));
+          return;
+        }
+        cardMsg.className = "mcu-skill-card-msg err";
+        cardMsg.textContent = "Save refused: " + plain(d.error || ("HTTP " + r.status));
+      } catch (e) {
+        cardMsg.className = "mcu-skill-card-msg err";
+        cardMsg.textContent = "Save failed: " + plain(e.message);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    actions.appendChild(discardBtn);
+    actions.appendChild(saveBtn);
+    card.appendChild(actions);
+    card.appendChild(cardMsg);
+    reviewHost.appendChild(card);
+  }
+
+  distillBtn.addEventListener("click", async () => {
+    distillBtn.disabled = true;
+    reviewHost.replaceChildren();
+    statusEl.className = "mcu-skill-status";
+    statusEl.textContent = "Distilling recurring memories (review only)…";
+    try {
+      const minUses = Math.max(1, Math.min(20, parseInt(minInput.value, 10) || 2));
+      const payload = { min_uses: minUses };
+      const seed = nameInput.value.trim();
+      if (seed) payload.name = seed;
+      const r = await fetch("/api/skills/distill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        statusEl.className = "mcu-skill-status err";
+        statusEl.textContent = "Distillation refused: " + plain(d.error || ("HTTP " + r.status));
+        return;
+      }
+      const items = Array.isArray(d.drafts) ? d.drafts : (plain(d.prompt) ? [d] : []);
+      if (!items.length) {
+        statusEl.textContent = "No qualifying draft yet"
+          + (plain(d.reason) ? ": " + plain(d.reason) : ".");
+        return;
+      }
+      statusEl.className = "mcu-skill-status";
+      statusEl.textContent = "Draft ready — review and edit below. Nothing has been saved.";
+      for (const item of items.slice(0, 10)) renderDraftCard(item);
+    } catch (e) {
+      statusEl.className = "mcu-skill-status err";
+      statusEl.textContent = "Distillation failed: " + plain(e.message);
+    } finally {
+      distillBtn.disabled = false;
+    }
+  });
+
+  await refreshSkillList(true);
+}
+
 // ── Particle constellation orb + Desk weather + tactical rails ─────────
 orbControl = initParticleOrb($("#mcu-particles"), () => mcuTheme, () => mcuState);
 try { orbControl?.setPaused?.(powersave); } catch (_) {}
@@ -826,11 +1084,41 @@ async function refreshDeviceTelemetry() {
   const fmtMb = (mb) => mb == null || mb < 0 ? "—"
     : mb >= 1024 ? `${(mb / 1024).toFixed(1)}G` : `${Math.round(mb)}M`;
   const fmtPct = (p) => p == null ? "—" : `${Math.round(p)}%`;
-  const hasNotifAccess = d.notification_access === true;
+  const isHost = source !== "NATIVE" || d.source === "host";
+  const hasNotifAccess = !isHost && d.notification_access === true;
+  const listenerBound = d.notification_listener_bound !== false;
   set("#dev-source", source);
   set("#dev-call", d.call_state || "—");
-  set("#dev-msg", hasNotifAccess ? String(d.message_notifications ?? 0) : "off");
-  set("#dev-notif", hasNotifAccess ? String(d.notification_count ?? 0) : "off");
+  set("#dev-msg", isHost ? "n/a" : (hasNotifAccess ? String(d.message_notifications ?? 0) : "off"));
+  set("#dev-notif", isHost ? "n/a" : (hasNotifAccess ? String(d.notification_count ?? 0) : "off"));
+  for (const sel of ["#dev-msg-tile", "#dev-notif-tile"]) {
+    const tile = $(sel);
+    if (!tile) continue;
+    tile.classList.toggle("dev-needs-access", !isHost && !hasNotifAccess);
+    tile.setAttribute("aria-label", isHost
+      ? "Notification counts available in the JARVIS Android app"
+      : (hasNotifAccess ? "Notification counts active — tap to open access settings" : "Notification access off — tap to open settings"));
+  }
+  for (const sel of ["#dev-msg-flag", "#dev-notif-flag"]) {
+    const flag = $(sel);
+    if (flag) flag.hidden = isHost || hasNotifAccess;
+  }
+  const note = $("#dev-notif-note");
+  if (note) {
+    let msg = "", cls = "dev-access-note";
+    if (isHost) {
+      msg = "Message/notification counts come from the Android APK · tap tiles for details.";
+      cls += " info";
+    } else if (!hasNotifAccess) {
+      msg = "! Notification access off — tap MESSAGES or NOTIFICATIONS to open settings.";
+    } else if (!listenerBound) {
+      msg = "Access granted · listener binding (tap a tile to reopen settings).";
+      cls += " info";
+    }
+    note.className = cls;
+    note.textContent = msg;
+    note.hidden = !msg;
+  }
   set("#dev-batt", d.battery_pct == null ? "—"
     : `${Math.round(d.battery_pct)}%${d.battery_charging ? " ⚡" : ""}`);
   set("#dev-ram", d.ram_used_mb != null && d.ram_total_mb != null
@@ -846,9 +1134,37 @@ setInterval(refreshDeviceTelemetry, 5000);
 $("#dev-call")?.addEventListener("click", () => {
   try { window.JarvisNative?.openDialer?.(); } catch (_) {}
 });
-for (const id of ["#dev-msg", "#dev-notif"]) {
-  $(id)?.addEventListener("click", () => {
-    try { window.JarvisNative?.openNotificationSettings?.(); } catch (_) {}
+function openNotificationAccessSettings() {
+  const note = $("#dev-notif-note");
+  const isHost = ($("#dev-source")?.textContent || "HOST") !== "NATIVE";
+  if (window.JarvisNative?.openNotificationSettings) {
+    try {
+      window.JarvisNative.openNotificationSettings();
+      if (note) {
+        note.className = "dev-access-note info";
+        note.textContent = "Opening notification access settings — counts resume within 5s of returning.";
+        note.hidden = false;
+      }
+      return;
+    } catch (_) {}
+  }
+  if (note) {
+    note.className = "dev-access-note info";
+    note.textContent = isHost
+      ? "Notification counts are read on Android by JarvisNotificationCounter. Open JARVIS Deck on the phone and tap a tile to grant access (or Android Settings → Notifications → Notification access → JARVIS Deck)."
+      : "Open Android Settings → Notifications → Notification access (or Special app access → Device & app notifications) and enable JARVIS Deck.";
+    note.hidden = false;
+  }
+}
+for (const sel of ["#dev-msg-tile", "#dev-notif-tile"]) {
+  const tile = $(sel);
+  if (!tile) continue;
+  tile.addEventListener("click", openNotificationAccessSettings);
+  tile.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openNotificationAccessSettings();
+    }
   });
 }
 setInterval(refreshDeskWeather, 600000);

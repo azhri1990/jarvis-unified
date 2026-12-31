@@ -9,6 +9,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -21,6 +22,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Vibrator;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -1314,6 +1316,13 @@ public class MainActivity extends Activity implements
                 TextView tv = UiKit.mono(this, text + "\n\nPrompt templates only — no code execution.", 11.5f, UiKit.col(this, R.color.text));
                 tv.setTextIsSelectable(true);
                 box.addView(tv);
+                Button distillBtn = UiKit.btn(this, "Distill from memory (review only)",
+                        UiKit.col(this, R.color.mcu_panel), UiKit.col(this, R.color.cyan_soft),
+                        UiKit.col(this, R.color.mcu_edge));
+                distillBtn.setTextSize(12f);
+                distillBtn.setOnClickListener(v -> showDistillReviewDialog());
+                box.addView(distillBtn, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0, this));
                 new AlertDialog.Builder(this)
                         .setTitle("Skill Forge")
                         .setView(box)
@@ -1323,6 +1332,136 @@ public class MainActivity extends Activity implements
                         .show();
             });
         });
+    }
+
+    private void showDistillReviewDialog() {
+        UiKit.toast(this, "Distilling recurring memories (review only)…");
+        io.execute(() -> {
+            JSONObject req = new JSONObject();
+            try { req.put("min_uses", 2); } catch (Exception ignored) {}
+            HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/skills/distill", req.toString(), 10000);
+            final String body = r.body;
+            final boolean httpOk = r.ok();
+            final String summary = r.summary();
+            ui.post(() -> showDistillDraftReview(body, httpOk, summary));
+        });
+    }
+
+    private void showDistillDraftReview(String body, boolean httpOk, String summary) {
+        try {
+            JSONObject o = new JSONObject(body == null || body.isEmpty() ? "{}" : body);
+            String suggested = o.optString("suggested_name", "distilled-skill");
+            String draftPrompt = o.optString("prompt", "");
+            JSONArray evidence = o.optJSONArray("evidence");
+            JSONArray drafts = o.optJSONArray("drafts");
+            if (draftPrompt.isEmpty() && drafts != null && drafts.length() > 0) {
+                JSONObject first = drafts.optJSONObject(0);
+                if (first != null) {
+                    suggested = first.optString("suggested_name", first.optString("name", suggested));
+                    draftPrompt = first.optString("prompt", "");
+                    evidence = first.optJSONArray("evidence");
+                }
+            }
+            if (!httpOk || !o.optBoolean("ok", false) || draftPrompt.isEmpty()) {
+                String msg = o.optString("error", "");
+                if (msg.isEmpty()) msg = o.optString("reason", "");
+                if (msg.isEmpty()) msg = httpOk
+                        ? "No qualifying recurring memories yet. Save reusable memories and let them recur."
+                        : summary;
+                new AlertDialog.Builder(this)
+                        .setTitle("Distill review")
+                        .setMessage(msg + "\n\nNothing was saved.")
+                        .setPositiveButton("Close", null)
+                        .show();
+                return;
+            }
+            final String initName = suggested.length() > 48 ? suggested.substring(0, 48) : suggested;
+            final String initPrompt = draftPrompt.length() > 2000 ? draftPrompt.substring(0, 2000) : draftPrompt;
+            StringBuilder ev = new StringBuilder("Evidence (memory key · uses):\n");
+            if (evidence != null) {
+                for (int i = 0; i < evidence.length(); i++) {
+                    JSONObject e = evidence.optJSONObject(i);
+                    if (e == null) continue;
+                    ev.append("• ").append(e.optString("key", "")).append(" · uses ")
+                            .append(e.optInt("uses", 0)).append('\n');
+                }
+            }
+            LinearLayout box = UiKit.col(this);
+            box.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 8), UiKit.dp(this, 16), UiKit.dp(this, 8));
+            TextView badge = UiKit.mono(this, "T2 DRAFT · REVIEW ONLY · NOT SAVED\ncomposed_score "
+                    + String.format(Locale.US, "%.2f", o.optDouble("composed_score", 0.0)), 11f,
+                    UiKit.col(this, R.color.gold));
+            box.addView(badge);
+            final EditText name = new EditText(this);
+            name.setSingleLine(true);
+            name.setHint("Skill name");
+            name.setText(initName);
+            box.addView(name, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0, this));
+            final EditText prompt = new EditText(this);
+            prompt.setHint("Prompt template");
+            prompt.setMinLines(4);
+            prompt.setMaxLines(8);
+            prompt.setGravity(Gravity.TOP);
+            prompt.setText(initPrompt);
+            box.addView(prompt, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0, this));
+            TextView evTv = UiKit.mono(this, ev.toString(), 10.5f, UiKit.col(this, R.color.muted));
+            evTv.setTextIsSelectable(true);
+            box.addView(evTv, UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0, this));
+            final AlertDialog dlg = new AlertDialog.Builder(this)
+                    .setTitle("Review distilled draft")
+                    .setView(box)
+                    .setPositiveButton("Review save…", null)
+                    .setNegativeButton("Discard", (d, w) -> UiKit.toast(this, "Draft discarded — nothing written"))
+                    .create();
+            dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String n = name.getText().toString().trim();
+                String p = prompt.getText().toString().trim();
+                if (n.isEmpty() || p.isEmpty()) { UiKit.toast(this, "Name and prompt are required"); return; }
+                if (!n.matches("[A-Za-z0-9 _.-]+")) { UiKit.toast(this, "Invalid skill name characters"); return; }
+                if (n.length() > 48 || p.length() > 2000) { UiKit.toast(this, "Name/prompt exceeds length limit"); return; }
+                dlg.dismiss();
+                confirmDistillSave(n, p);
+            }));
+            dlg.show();
+        } catch (Exception e) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Distill review")
+                    .setMessage("Could not parse draft response. Nothing was saved.")
+                    .setPositiveButton("Close", null)
+                    .show();
+        }
+    }
+
+    private void confirmDistillSave(final String n, final String p) {
+        new AlertDialog.Builder(this)
+                .setTitle("Confirm save skill?")
+                .setMessage("Save prompt template \"" + n + "\" (" + p.length() + " chars)?\n\n"
+                        + "If a skill with this name already exists, its prompt is updated. "
+                        + "Prompt templates only — no code execution.")
+                .setPositiveButton("CONFIRM SAVE", (d, w) -> {
+                    io.execute(() -> {
+                        JSONObject body = new JSONObject();
+                        try { body.put("name", n); body.put("prompt", p); } catch (Exception ignored) {}
+                        HttpApi.Result r = HttpApi.postJson(prefs.url(), "api/skills", body.toString(), 8000);
+                        ui.post(() -> {
+                            boolean saved = r.ok();
+                            String err = r.summary();
+                            try {
+                                JSONObject jo = new JSONObject(r.body);
+                                saved = saved && jo.optBoolean("ok", false);
+                                if (jo.has("error")) err = jo.optString("error", err);
+                            } catch (Exception ignored) {}
+                            if (saved) {
+                                UiKit.toast(this, "Skill saved: " + n);
+                                showSkillForgeDialog();
+                            } else {
+                                UiKit.toast(this, "Save refused: " + err);
+                            }
+                        });
+                    });
+                })
+                .setNegativeButton("Cancel", (d, w) -> UiKit.toast(this, "Save cancelled — nothing written"))
+                .show();
     }
 
     private void showSkillForm() {
@@ -1894,8 +2033,19 @@ public class MainActivity extends Activity implements
     }
     @Override public void bridgeOpenNotificationSettings() {
         ui.post(() -> {
+            // Detail deep link lands on this listener's toggle (API 27+); fall back to
+            // the full listener list, then app notification settings.
+            if (Build.VERSION.SDK_INT >= 27) {
+                try {
+                    Intent detail = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                                    new ComponentName(this, JarvisNotificationCounter.class));
+                    startActivity(detail);
+                    return;
+                } catch (Exception ignored) {}
+            }
             try {
-                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             } catch (Exception e) {
                 try { startActivity(new Intent("android.settings.NOTIFICATION_SETTINGS")); }
                 catch (Exception ignored) {}
