@@ -43,9 +43,25 @@ with open(pid_path, "w", encoding="utf-8") as fh:
 PY
 }
 
+preflight_check() {
+  python3 - "$ROOT" <<'PY'
+import json, py_compile, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+for name in ("server.py", "mcu_core.py"):
+    py_compile.compile(str(root / name), doraise=True)
+cfg = json.loads((root / "config" / "stack.json").read_text(encoding="utf-8"))
+gw = cfg.get("gateway") or {}
+assert isinstance(gw.get("base_url"), str) and gw["base_url"].startswith("http"), "invalid gateway.base_url"
+if gw.get("fallback_model"):
+    assert gw["fallback_model"] != gw.get("default_model"), "fallback_model must differ from default_model"
+print("preflight ok")
+PY
+}
+
 wait_health() {
   for _ in $(seq 1 30); do
-    if curl -s --max-time 3 -o /dev/null "$BASE/api/health" 2>/dev/null; then
+    if curl -fsS --max-time 3 "$BASE/api/health" 2>/dev/null | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
       return 0
     fi
     sleep 0.3
@@ -55,6 +71,10 @@ wait_health() {
 
 cmd_start() {
   mkdir -p "$ROOT/state" "$ROOT/logs"
+  if ! preflight_check; then
+    echo "preflight failed; refusing to start broken build" >&2
+    return 1
+  fi
   if curl -s --max-time 3 "$BASE/api/health" 2>/dev/null | grep -q '"iron-jarvis"'; then
     echo "iron-jarvis already running at $BASE (pid $(cat "$PID_FILE" 2>/dev/null || echo unknown))"
     return 0
@@ -264,7 +284,15 @@ EOF
 case "${1:-help}" in
   start) cmd_start ;;
   stop) cmd_stop ;;
-  restart) cmd_stop; cmd_start ;;
+  restart)
+    # Validate before stopping a healthy process so a broken edit cannot take down :8099.
+    if ! preflight_check; then
+      echo "preflight failed; running server left untouched" >&2
+      exit 1
+    fi
+    cmd_stop
+    cmd_start
+    ;;
   status) cmd_status ;;
   health) curl -s --max-time 5 "$BASE/api/health?force=1" | python3 -m json.tool ;;
   doctor) python3 "$ROOT/scripts/doctor.py" ;;

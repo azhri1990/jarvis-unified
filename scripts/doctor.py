@@ -205,6 +205,16 @@ def main() -> int:
     except Exception as e:
         ok &= check(False, "streaming chat + STOP registry", str(e))
 
+    for script, label in (("test_skills_ppc.py", "Skill PPC/distillation unit tests"),
+                          ("test_gateway.py", "Gateway fallback/stream/MODE_HINTS unit tests")):
+        try:
+            p = subprocess.run([sys.executable, str(ROOT / "scripts" / script)],
+                               capture_output=True, text=True, timeout=45)
+            last = (p.stdout.strip().splitlines() or [p.stderr.strip()[-160:] or "failed"])[-1]
+            ok &= check(p.returncode == 0, label, last)
+        except Exception as e:
+            ok &= check(False, label, str(e))
+
     # Local STT (Hex) ------------------------------------------------------
     stt = cfg.get("stt", {})
     hex_bin = Path(stt.get("binary", "/usr/local/bin/hex"))

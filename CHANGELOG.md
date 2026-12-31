@@ -516,6 +516,27 @@
   single owners shared by `/api/chat` and `/api/chat/stream`, so local intents are instant
   on both endpoints. `doctor.py`: `Result: OK` (zero warnings).
 
+### Gateway resilience & guarded restart (2026-12-31)
+
+- Fixed shared failure domain: `fallback_model` changed from `auto/best-coding` (which resolved
+  live back to `kilo-auto/free`, the same provider as primary) to independent
+  `aihorde/koboldcpp/Llama-3.2-3B-Instruct`. Verified live: forced primary failure fell back to
+  `koboldcpp/Llama-3.2-3B-Instruct` with a valid reply.
+- Bounded chat outage latency: per-attempt `timeout_seconds` reduced 30 → 12 s and total
+  primary+fallback budget capped via `total_timeout_seconds: 26` (was up to 60 s). Empty or
+  `None` completions (e.g. reasoning-only output) now trigger fallback instead of returning
+  an empty reply.
+- Streaming safety: `call_gateway_stream()` only retries on fallback when no partial tokens
+  have been sent to the client yet, preventing duplicated text on mid-stream drops.
+- `bin/iron-jarvis`: added preflight (`py_compile` on `server.py`/`mcu_core.py`, `stack.json`
+  gateway validation, `fallback_model != default_model` assertion) before stopping a running
+  server on `restart` or spawning on `start`; `wait_health` now requires HTTP 2xx and
+  `"ok": true` rather than any curl exit 0.
+- Added offline `scripts/test_gateway.py` (fallback independence, deadline budgets, empty
+  completion, mid-stream partial no-retry, STOP cancellation, live in-process HTTP
+  `/api/chat` + `/api/chat/stream` `MODE_HINTS` regression checks). Wired both unit test
+  scripts into `scripts/doctor.py`.
+
 ### Keyless free LLM + public API merge (v3.8.8, 2026-12-31)
 
 - Researched `mnfst/awesome-free-llm-apis` and `TonnyL/Awesome_APIs` (clean-room READMEs;

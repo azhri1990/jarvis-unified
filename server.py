@@ -589,14 +589,22 @@ def gateway_key() -> str:
     return ""
 
 
+DEFAULT_FALLBACK_MODEL = "aihorde/koboldcpp/Llama-3.2-3B-Instruct"
+
+
 def call_gateway(message: str, agent: str, timeout: float | None = None,
-                 model: str | None = None, allow_fallback: bool = True):
+                 model: str | None = None, allow_fallback: bool = True,
+                 deadline: float | None = None):
     gw = CONFIG.get("gateway", {})
     url = gw.get("base_url", "http://127.0.0.1:20128/v1").rstrip("/") + gw.get("chat_path", "/chat/completions")
     model = model or gw.get("default_model", "auto/best-coding")
-    fallback = gw.get("fallback_model", "auto/best-coding")
+    fallback = gw.get("fallback_model", DEFAULT_FALLBACK_MODEL)
+    now = time.time()
+    if deadline is None:
+        deadline = now + float(gw.get("total_timeout_seconds", 26))
     if timeout is None:
-        timeout = float(gw.get("timeout_seconds", 60))
+        timeout = float(gw.get("timeout_seconds", 12))
+    timeout = max(1.0, min(timeout, deadline - now))
     system = load_agent_text(agent) or f"You are {agent}, part of the Iron JARVIS stack."
     payload = {
         "model": model,
@@ -620,13 +628,16 @@ def call_gateway(message: str, agent: str, timeout: float | None = None,
         obj = json.loads(raw.decode("utf-8", "replace"))
         reply = ""
         try:
-            reply = obj["choices"][0]["message"]["content"]
+            reply = obj["choices"][0]["message"].get("content") or ""
         except Exception:
             reply = obj.get("reply") or obj.get("content") or ""
+        if not str(reply).strip():
+            # Reasoning-only or empty completion: treat as failed so fallback can serve.
+            raise ValueError("gateway returned empty completion")
         return True, reply, None, {"status_code": code, "model": obj.get("model", model), "latency_ms": round((time.time() - t0) * 1000, 1)}
     except Exception as e:
-        if allow_fallback and fallback and fallback != model:
-            return call_gateway(message, agent, timeout, model=fallback, allow_fallback=False)
+        if allow_fallback and fallback and fallback != model and time.time() < deadline:
+            return call_gateway(message, agent, timeout, model=fallback, allow_fallback=False, deadline=deadline)
         if isinstance(e, urllib.error.HTTPError):
             body = ""
             try:
@@ -643,14 +654,19 @@ RUN_LOCK = threading.Lock()
 
 def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
                         on_delta, timeout: float | None = None,
-                        model: str | None = None, allow_fallback: bool = True) -> tuple[bool, str, str]:
+                        model: str | None = None, allow_fallback: bool = True,
+                        deadline: float | None = None) -> tuple[bool, str, str]:
     """Stream gateway tokens if available; otherwise stream honest offline fallback."""
     gw = CONFIG.get("gateway", {})
     url = gw.get("base_url", "http://127.0.0.1:20128/v1").rstrip("/") + gw.get("chat_path", "/chat/completions")
     model = model or gw.get("default_model", "auto/best-coding")
-    fallback_model = gw.get("fallback_model", "auto/best-coding")
+    fallback_model = gw.get("fallback_model", DEFAULT_FALLBACK_MODEL)
+    now = time.time()
+    if deadline is None:
+        deadline = now + float(gw.get("total_timeout_seconds", 26))
     if timeout is None:
-        timeout = float(gw.get("timeout_seconds", 60))
+        timeout = float(gw.get("timeout_seconds", 12))
+    timeout = max(1.0, min(timeout, deadline - now))
     system = load_agent_text(agent) or f"You are {agent}, part of the Iron JARVIS stack."
     payload = {"model": model, "stream": True,
                "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}]}
@@ -697,11 +713,15 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
                 if delta:
                     full.append(delta)
                     on_delta(delta)
+        if not "".join(full).strip():
+            raise ValueError("gateway returned empty stream")
         return True, "".join(full), None
     except Exception as e:
-        if allow_fallback and fallback_model and fallback_model != model and not cancel.is_set():
+        # Only retry on another provider if no partial tokens have been sent to the client yet.
+        if (allow_fallback and fallback_model and fallback_model != model and not full
+                and not cancel.is_set() and time.time() < deadline):
             return call_gateway_stream(message, agent, cancel, on_delta, timeout,
-                                       model=fallback_model, allow_fallback=False)
+                                       model=fallback_model, allow_fallback=False, deadline=deadline)
         err = f"gateway unreachable: {type(e).__name__}: {str(e)[:120]}"
         fallback = offline_reply(agent, message, err)
         # Stream fallback sentence-by-sentence for consistent UX.

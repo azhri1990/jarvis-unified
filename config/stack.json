@@ -69,10 +69,11 @@
     "base_url": "http://127.0.0.1:20128/v1",
     "chat_path": "/chat/completions",
     "default_model": "kg/kilo-auto/free",
-    "fallback_model": "auto/best-coding",
+    "fallback_model": "aihorde/koboldcpp/Llama-3.2-3B-Instruct",
     "key_env": "OMNIROUTE_API_KEY",
     "key_file": "/public/.omniroute-opencode.key",
-    "timeout_seconds": 30
+    "timeout_seconds": 12,
+    "total_timeout_seconds": 26
   },
   "stt": {
     "provider": "hex",
