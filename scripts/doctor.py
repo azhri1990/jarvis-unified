@@ -95,7 +95,7 @@ def main() -> int:
         ok &= check(b"mountOrb" in orb, "Thinking Orbs vanilla bundle served", f"{len(orb)} bytes")
     except Exception as e:
         ok &= check(False, "Thinking Orbs bundle served", str(e))
-    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.8.7.apk"
+    apk = ROOT / "projects" / "jarvis-apk" / "dist" / "JarvisDeck-3.8.8.apk"
     if apk.is_file():
         sz = apk.stat().st_size
         ok &= check(sz == 111308, "APK exact size", f"{sz:,} bytes ({sz / 1024:.1f} KiB)")

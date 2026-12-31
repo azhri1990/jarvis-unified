@@ -589,10 +589,12 @@ def gateway_key() -> str:
     return ""
 
 
-def call_gateway(message: str, agent: str, timeout: float | None = None):
+def call_gateway(message: str, agent: str, timeout: float | None = None,
+                 model: str | None = None, allow_fallback: bool = True):
     gw = CONFIG.get("gateway", {})
     url = gw.get("base_url", "http://127.0.0.1:20128/v1").rstrip("/") + gw.get("chat_path", "/chat/completions")
-    model = gw.get("default_model", "auto/best-coding")
+    model = model or gw.get("default_model", "auto/best-coding")
+    fallback = gw.get("fallback_model", "auto/best-coding")
     if timeout is None:
         timeout = float(gw.get("timeout_seconds", 60))
     system = load_agent_text(agent) or f"You are {agent}, part of the Iron JARVIS stack."
@@ -622,14 +624,16 @@ def call_gateway(message: str, agent: str, timeout: float | None = None):
         except Exception:
             reply = obj.get("reply") or obj.get("content") or ""
         return True, reply, None, {"status_code": code, "model": obj.get("model", model), "latency_ms": round((time.time() - t0) * 1000, 1)}
-    except urllib.error.HTTPError as e:
-        body = ""
-        try:
-            body = e.read(600).decode("utf-8", "replace")
-        except Exception:
-            pass
-        return False, "", f"gateway HTTP {e.code}: {body[:240]}", {"status_code": e.code, "latency_ms": round((time.time() - t0) * 1000, 1)}
     except Exception as e:
+        if allow_fallback and fallback and fallback != model:
+            return call_gateway(message, agent, timeout, model=fallback, allow_fallback=False)
+        if isinstance(e, urllib.error.HTTPError):
+            body = ""
+            try:
+                body = e.read(600).decode("utf-8", "replace")
+            except Exception:
+                pass
+            return False, "", f"gateway HTTP {e.code}: {body[:240]}", {"status_code": e.code, "latency_ms": round((time.time() - t0) * 1000, 1)}
         return False, "", f"gateway unreachable: {type(e).__name__}: {str(e)[:160]}", {"latency_ms": round((time.time() - t0) * 1000, 1)}
 
 
@@ -638,11 +642,13 @@ RUN_LOCK = threading.Lock()
 
 
 def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
-                        on_delta, timeout: float | None = None) -> tuple[bool, str, str]:
+                        on_delta, timeout: float | None = None,
+                        model: str | None = None, allow_fallback: bool = True) -> tuple[bool, str, str]:
     """Stream gateway tokens if available; otherwise stream honest offline fallback."""
     gw = CONFIG.get("gateway", {})
     url = gw.get("base_url", "http://127.0.0.1:20128/v1").rstrip("/") + gw.get("chat_path", "/chat/completions")
-    model = gw.get("default_model", "auto/best-coding")
+    model = model or gw.get("default_model", "auto/best-coding")
+    fallback_model = gw.get("fallback_model", "auto/best-coding")
     if timeout is None:
         timeout = float(gw.get("timeout_seconds", 60))
     system = load_agent_text(agent) or f"You are {agent}, part of the Iron JARVIS stack."
@@ -693,6 +699,9 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
                     on_delta(delta)
         return True, "".join(full), None
     except Exception as e:
+        if allow_fallback and fallback_model and fallback_model != model and not cancel.is_set():
+            return call_gateway_stream(message, agent, cancel, on_delta, timeout,
+                                       model=fallback_model, allow_fallback=False)
         err = f"gateway unreachable: {type(e).__name__}: {str(e)[:120]}"
         fallback = offline_reply(agent, message, err)
         # Stream fallback sentence-by-sentence for consistent UX.
@@ -705,6 +714,30 @@ def call_gateway_stream(message: str, agent: str, cancel: threading.Event,
             on_delta(ch + " ")
             time.sleep(0.015)
         return False, "".join(full).strip(), err
+
+
+_HN_CACHE: dict = {"at": 0.0, "titles": []}
+
+
+def hn_brief() -> str:
+    """Keyless Hacker News top-story headlines (Awesome_APIs-inspired), 10-min cached."""
+    if _HN_CACHE["titles"] and time.time() - _HN_CACHE["at"] < 600:
+        return "Top Hacker News: " + " · ".join(_HN_CACHE["titles"][:3])
+    try:
+        with urllib.request.urlopen("https://hacker-news.firebaseio.com/v0/topstories.json", timeout=3) as r:
+            ids = json.loads(r.read().decode("utf-8", "replace"))[:3]
+        titles = []
+        for sid in ids:
+            with urllib.request.urlopen(
+                f"https://hacker-news.firebaseio.com/v0/item/{sid}.json", timeout=3) as r:
+                titles.append(str(json.loads(r.read().decode("utf-8", "replace")).get("title", ""))[:110])
+        titles = [t for t in titles if t]
+        if titles:
+            _HN_CACHE.update({"at": time.time(), "titles": titles})
+            return "Top Hacker News: " + " · ".join(titles)
+    except Exception:
+        pass
+    return "Hacker News feed unavailable at the moment, sir."
 
 
 MODE_HINTS = {
@@ -739,6 +772,8 @@ def fast_path_reply(message: str) -> str | None:
         return "Opening your music app, sir. (Spotify handoff via device deep link — no credentials stored.)"
     if low_raw in ("time", "what time is it", "current time"):
         return f"Local time is {time.strftime('%H:%M:%S')}, sir."
+    if low_raw in ("tech news", "hacker news", "hn", "news briefing"):
+        return hn_brief()
     if low_raw in ("brief", "briefing", "good morning", "good afternoon", "good evening"):
         hour = time.localtime().tm_hour
         salute = "Good morning, sir." if hour < 12 else ("Good afternoon, sir." if hour < 18 else "Good evening, sir.")
@@ -818,7 +853,7 @@ def fs_list(rel_or_abs: str):
 
 def doc_lookup(name: str):
     allowed = {"README", "CHANGELOG", "REBUILD-MAP", "device-map", "architecture",
-               "gap-analysis", "tactical-research", "harness2"}
+               "gap-analysis", "tactical-research", "harness2", "api-research"}
     n = (name or "README").strip()
     if n.endswith(".md"):
         n = n[:-3]
@@ -833,6 +868,7 @@ def doc_lookup(name: str):
         "gap-analysis": [ROOT / "docs" / "GAP-ANALYSIS.md"],
         "tactical-research": [ROOT / "docs" / "TACTICAL-RESEARCH.md"],
         "harness2": [ROOT / "docs" / "HARNESS2-INTEGRATION.md"],
+        "api-research": [ROOT / "docs" / "API-RESEARCH.md"],
     }[n]
     for p in cands:
         if p.is_file():
@@ -2186,13 +2222,6 @@ class Handler(BaseHTTPRequestHandler):
                     return
 
                 mode = str(body.get("mode") or "chat").strip().lower()
-                MODE_HINTS = {
-                    "plan": "Respond with a concise numbered plan and the single first action.",
-                    "debug": "State a hypothesis, the evidence needed, the smallest fix, and how to verify it.",
-                    "review": "Audit for correctness, safety, and regressions; cite exact files or lines when known.",
-                    "analyze": "Give a short structured analysis with facts, risks, and recommended next step.",
-                    "tactical": "Evidence-first security posture: finding, proof, exact fix; no banter.",
-                }
                 hint = register_hint(agent, mode)
                 if hint:
                     message = hint + message

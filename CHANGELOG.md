@@ -516,6 +516,21 @@
   single owners shared by `/api/chat` and `/api/chat/stream`, so local intents are instant
   on both endpoints. `doctor.py`: `Result: OK` (zero warnings).
 
+### Keyless free LLM + public API merge (v3.8.8, 2026-12-31)
+
+- Researched `mnfst/awesome-free-llm-apis` and `TonnyL/Awesome_APIs` (clean-room READMEs;
+  findings in `docs/API-RESEARCH.md`, served at `/api/docs?name=api-research`).
+- Added `kilo-gateway` (`kg/kilo-auto/free`, no key, 200 req/hr/IP) inside the single
+  OmniRoute gateway; `config/stack.json` sets `default_model = kg/kilo-auto/free` and
+  `fallback_model = auto/best-coding`. Both `call_gateway()` and `call_gateway_stream()`
+  retry once with the fallback before an honest offline reply. Measured `/api/chat`
+  latency dropped from ~12–17 s to **0.9–2.4 s**; streaming verified.
+- Added keyless Hacker News headlines via `hn_brief()` + fast-path intents
+  (`tech news`, `hacker news`, `hn`, `news briefing`), 10-min cache, 3 s timeout.
+- Fixed `MODE_HINTS` scoping bug in `/api/chat/stream` by removing the duplicate local
+  definition (single global owner).
+- APK v3.8.8 (versionCode 24, 111,308 bytes / 108.7 KiB) adds `api-research` to docs viewer.
+
 ### Guarded Harness² Propose–Probe–Compose skill evolution (v3.8.7, 2026-12-30)
 
 - Wired `google-research/harness2`'s Propose–Probe–Compose recursion into

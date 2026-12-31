@@ -1,6 +1,6 @@
 {
   "name": "iron-jarvis",
-  "version": "3.8.7",
+  "version": "3.8.8",
   "description": "Unified deduplicated JARVIS / TACTICAL CORE / Iron Man HUD / Thinking Orbs / Termux / OpenCode stack for iCode.",
   "host": "127.0.0.1",
   "port": 8099,
@@ -68,7 +68,8 @@
   "gateway": {
     "base_url": "http://127.0.0.1:20128/v1",
     "chat_path": "/chat/completions",
-    "default_model": "auto/best-coding",
+    "default_model": "kg/kilo-auto/free",
+    "fallback_model": "auto/best-coding",
     "key_env": "OMNIROUTE_API_KEY",
     "key_file": "/public/.omniroute-opencode.key",
     "timeout_seconds": 30
